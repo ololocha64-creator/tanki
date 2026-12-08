@@ -217,6 +217,153 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
   }
 
+
+  // ---------- профиль и ник ----------
+  function renderProfile() {
+    const p = state && state.profile;
+    if (!p) return;
+    const nick = p.nickname || "Без ника";
+    $("#nick-text").textContent = nick;
+    $(".nick-ava").textContent = (p.nickname || "?").trim().charAt(0).toUpperCase();
+    $("#btn-admin").classList.toggle("hidden", !p.is_admin);
+    if (p.needs_nickname && $("#nick-modal").classList.contains("hidden")) openNick(true);
+  }
+
+  let nickForced = false;
+  function openNick(force = false) {
+    nickForced = force;
+    const p = state.profile || {};
+    $("#nick-input").value = p.nickname || (p.tg_username || "").slice(0, 20);
+    $("#nick-err").textContent = "";
+    $("#nick-cancel").classList.toggle("hidden", force);
+    $("#nick-modal").classList.remove("hidden");
+    setTimeout(() => $("#nick-input").focus(), 50);
+  }
+
+  async function saveNick() {
+    const btn = $("#nick-save");
+    btn.disabled = true;
+    try {
+      state = await api("/profile/nickname", { method: "POST", body: JSON.stringify({ nickname: $("#nick-input").value }) });
+      syncedAt = Date.now();
+      $("#nick-modal").classList.add("hidden");
+      renderAll();
+      toast(`Ник сохранён: ${state.profile.nickname}`);
+    } catch (e) {
+      $("#nick-err").textContent = e.message;
+    } finally { btn.disabled = false; }
+  }
+
+  // ---------- админ-панель ----------
+  const ago = (iso) => {
+    if (!iso) return "не заходил";
+    const m = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (m < 1) return "сейчас";
+    if (m < 60) return `${m} мин назад`;
+    if (m < 1440) return `${Math.round(m / 60)} ч назад`;
+    return new Date(iso).toLocaleDateString("ru-RU");
+  };
+  const dt = (iso) => new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+  let adminTimer = null, adminPlayer = null;
+  function openAdmin() {
+    $("#admin").classList.remove("hidden");
+    loadPlayers($("#admin-q").value);
+  }
+
+  async function loadPlayers(q) {
+    try {
+      const d = await api(`/admin/players?q=${encodeURIComponent(q || "")}`);
+      $("#admin-total").textContent = `Игроков всего: ${d.total}${q ? ` · найдено: ${d.players.length}` : ""}`;
+      const me = state.profile.id;
+      $("#admin-list").innerHTML = d.players.length ? d.players.map((p) => `
+        <button class="prow frame ${p.id === me ? "me" : ""}" data-player="${esc(p.id)}">
+          <span class="n ${p.nickname ? "" : "none"}">${esc(p.nickname || "без ника")}${p.id === me ? " · вы" : ""}</span>
+          <span class="b">${catalog.currencies.map((c) => `${esc(c.name)} <b>${fmt(p.balances[c.id] || 0)}</b>`).join("<br>")}</span>
+          <span class="sub">${p.tg_username ? "@" + esc(p.tg_username) + " · " : ""}${esc(p.first_name || "")} ${esc(p.id)}</span>
+          <span class="sub">${ago(p.last_seen_at)}</span>
+        </button>`).join("") : `<div class="empty-msg">Никого не найдено</div>`;
+    } catch (e) { toast(e.message, true); }
+  }
+
+  function assetOptions(selected) {
+    const opt = (id, name) => `<option value="${esc(id)}" ${id === selected ? "selected" : ""}>${esc(name)}</option>`;
+    let html = `<optgroup label="Валюты">${catalog.currencies.map((c) => opt(c.id, c.name)).join("")}</optgroup>`;
+    for (const cat of catalog.item_categories) {
+      const items = catalog.items.filter((i) => i.category === cat.id);
+      if (items.length) html += `<optgroup label="${esc(cat.name)}">${items.map((i) => opt(i.id, i.name)).join("")}</optgroup>`;
+    }
+    return html;
+  }
+
+  async function openPlayer(pid, keepAsset) {
+    try {
+      const d = await api(`/admin/players/${encodeURIComponent(pid)}`);
+      adminPlayer = d;
+      const p = d.player;
+      const inv = catalog.items.filter((i) => (d.inventory[i.id] || 0) > 0);
+      const cur = catalog.currencies.map((c) => `<div>${icon(c.image)}${esc(c.name)}<b>${fmt(d.balances[c.id], 4)}</b></div>`).join("");
+      openSheet(`
+        <h3>${esc(p.nickname || "без ника")}${p.id === state.profile.id ? " · вы" : ""}</h3>
+        <div class="btn-note">${p.tg_username ? "@" + esc(p.tg_username) + " · " : ""}${esc(p.first_name || "")} · ${esc(p.id)}</div>
+        <div class="btn-note">В игре с ${dt(p.created_at)} · ${ago(p.last_seen_at)}</div>
+
+        <div class="subtitle">БАЛАНС</div>
+        <div class="bal-grid">${cur}</div>
+
+        <div class="subtitle">НАЧИСЛИТЬ / СПИСАТЬ</div>
+        <div class="grant">
+          <select id="g-asset" class="inp">${assetOptions(keepAsset || "line")}</select>
+          <input id="g-amount" class="inp" inputmode="decimal" placeholder="Количество" value="">
+          <div class="chips">${[1, 10, 50, 100, 1000].map((n) => `<button class="chip" data-amt="${n}">+${n}</button>`).join("")}</div>
+          <div class="two">
+            <button class="btn" data-grant="1">НАЧИСЛИТЬ</button>
+            <button class="btn red" data-grant="-1">СПИСАТЬ</button>
+          </div>
+        </div>
+
+        <div class="subtitle">СКЛАД</div>
+        ${inv.length ? inv.map((i) => `<div class="kv"><span>${esc(i.name)}</span><b>×${d.inventory[i.id]}</b></div>`).join("") : `<div class="btn-note">Пусто</div>`}
+
+        <div class="subtitle">ТАНКИ</div>
+        ${d.tanks.map((t) => `<div class="kv"><span>${esc(t.name)}</span><b>ур. ${t.level} · ${fmt(t.income_per_day)}/сут</b></div>`).join("")}
+
+        <div class="subtitle">НИК</div>
+        <div class="rename"><input id="g-nick" class="inp" maxlength="20" value="${esc(p.nickname || "")}" placeholder="Новый ник"><button class="btn" id="g-rename">ОК</button></div>
+        ${d.nickname_history.length ? `<div class="subtitle">ИСТОРИЯ НИКОВ</div>` + d.nickname_history.map((h) =>
+          `<div class="hist"><span>${esc(h.old || "—")} → <b>${esc(h.new)}</b>${h.by.startsWith("admin") ? " (админ)" : ""}</span><span>${dt(h.at)}</span></div>`).join("") : ""}
+      `);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function adminGrant(sign) {
+    const asset = $("#g-asset").value;
+    const raw = ($("#g-amount").value || "").replace(",", ".").trim();
+    const n = Number(raw);
+    if (!raw || !isFinite(n) || n <= 0) return toast("Введите количество больше 0", true);
+    const pid = adminPlayer.player.id;
+    try {
+      await api("/admin/grant", { method: "POST", body: JSON.stringify({ player_id: pid, asset, amount: (sign < 0 ? "-" : "") + raw }) });
+      const name = (catalog.currencies.find((c) => c.id === asset) || catalog.items.find((i) => i.id === asset)).name;
+      toast(`${sign > 0 ? "Начислено" : "Списано"}: ${raw} ${name} → ${adminPlayer.player.nickname || pid}`);
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      await openPlayer(pid, asset);
+      if (pid === state.profile.id) await sync();
+      loadPlayers($("#admin-q").value);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function adminRename() {
+    const pid = adminPlayer.player.id;
+    try {
+      await api(`/admin/players/${encodeURIComponent(pid)}/nickname`, { method: "POST", body: JSON.stringify({ nickname: $("#g-nick").value }) });
+      toast("Ник изменён");
+      await openPlayer(pid);
+      if (pid === state.profile.id) await sync();
+      loadPlayers($("#admin-q").value);
+    } catch (e) { toast(e.message, true); }
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -230,14 +377,28 @@
     const item = e.target.closest("[data-item]");
     if (item) return openItem(item.dataset.item);
     if (e.target.closest("[data-sheet-close]")) return closeSheet();
+    const pl = e.target.closest("[data-player]");
+    if (pl) return openPlayer(pl.dataset.player);
+    const amt = e.target.closest("[data-amt]");
+    if (amt) { const i = $("#g-amount"); i.value = String((Number(i.value.replace(",", ".")) || 0) + Number(amt.dataset.amt)); return; }
+    const gr = e.target.closest("[data-grant]");
+    if (gr) return adminGrant(Number(gr.dataset.grant));
+    if (e.target.closest("#g-rename")) return adminRename();
     const close = e.target.closest("[data-close]");
     if (close) return $("#" + close.dataset.close).classList.add("hidden");
   });
   $("#sheet-backdrop").addEventListener("click", closeSheet);
   $("#btn-storage").addEventListener("click", () => { renderStorage(); $("#storage").classList.remove("hidden"); });
+  $("#btn-nick").addEventListener("click", () => openNick(false));
+  $("#nick-save").addEventListener("click", saveNick);
+  $("#nick-input").addEventListener("keydown", (e) => { if (e.key === "Enter") saveNick(); });
+  $("#nick-cancel").addEventListener("click", () => { if (!nickForced) $("#nick-modal").classList.add("hidden"); });
+  $("#btn-admin").addEventListener("click", openAdmin);
+  $("#admin-me").addEventListener("click", () => openPlayer(state.profile.id));
+  $("#admin-q").addEventListener("input", (e) => { clearTimeout(adminTimer); adminTimer = setTimeout(() => loadPlayers(e.target.value), 300); });
 
   function renderAll() {
-    renderTanks(); tickCurrencies();
+    renderProfile(); renderTanks(); tickCurrencies();
     if (!$("#storage").classList.contains("hidden")) renderStorage();
   }
 

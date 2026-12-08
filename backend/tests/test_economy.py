@@ -134,7 +134,9 @@ def test_api_smoke(tmp_path, monkeypatch):
     monkeypatch.setattr(dbmod, "engine", engine)
     monkeypatch.setattr(main, "SessionLocal", sessionmaker(bind=engine, expire_on_commit=False))
     monkeypatch.setattr(main, "init_db", lambda: Base.metadata.create_all(engine))
-    monkeypatch.setattr(main, "ADMIN_TOKEN", "secret")
+    from app import auth
+    monkeypatch.setattr(auth, "ADMIN_TOKEN", "secret")
+    monkeypatch.setattr(auth, "ADMIN_IDS", {"dev:boss"})
     with TestClient(main.app) as c:
         assert c.get("/api/state").status_code == 401
         h = {"X-Player-Id": "u1"}
@@ -152,3 +154,32 @@ def test_api_smoke(tmp_path, monkeypatch):
         assert t4["level"] == 2 and t4["income_per_day"] == "0.22"
         assert Decimal(st["balances"]["line"]) < 5.01
         assert st["upgrades"][0]["to"] == 2
+
+        # --- ники ---
+        assert st["profile"]["needs_nickname"] is True
+        r = c.post("/api/profile/nickname", headers=h, json={"nickname": "ab"})
+        assert r.status_code == 400
+        r = c.post("/api/profile/nickname", headers=h, json={"nickname": "  Танкист  01 "})
+        assert r.status_code == 200 and r.json()["profile"]["nickname"] == "Танкист 01"
+        assert r.json()["profile"]["is_admin"] is False
+        r = c.post("/api/profile/nickname", headers={"X-Player-Id": "u2"}, json={"nickname": "танкист 01"})
+        assert r.status_code == 409  # занят без учёта регистра
+
+        # --- админка ---
+        assert c.get("/api/admin/players", headers=h).status_code == 403          # обычный игрок
+        boss = {"X-Player-Id": "boss"}
+        assert c.get("/api/state", headers=boss).json()["profile"]["is_admin"] is True
+        lst = c.get("/api/admin/players", headers=boss, params={"q": "танк"}).json()
+        assert [p["id"] for p in lst["players"]] == ["dev:u1"]
+        r = c.post("/api/admin/grant", headers=boss, json={"player_id": "dev:boss", "asset": "gold", "amount": "500"})
+        assert r.json()["balances"]["gold"] == "500"                                # себе
+        r = c.post("/api/admin/grant", headers=boss, json={"player_id": "dev:u1", "asset": "pride", "amount": "7"})
+        assert r.status_code == 200
+        r = c.post("/api/admin/grant", headers=boss, json={"player_id": "dev:u1", "asset": "pride", "amount": "-10"})
+        assert r.status_code == 409                                                 # в минус нельзя
+        r = c.post("/api/admin/grant", headers=boss, json={"player_id": "dev:nobody", "asset": "pride", "amount": "1"})
+        assert r.status_code == 404
+        d = c.get("/api/admin/players/dev:u1", headers=boss).json()
+        assert d["balances"]["pride"] == "7" and d["nickname_history"][0]["new"] == "Танкист 01"
+        d = c.post("/api/admin/players/dev:u1/nickname", headers=boss, json={"nickname": "Новый"}).json()
+        assert d["player"]["nickname"] == "Новый" and d["nickname_history"][0]["by"] == "admin:dev:boss"

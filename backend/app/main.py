@@ -13,12 +13,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from . import economy as eco
-from .auth import current_player_id
+from .auth import Identity, current_identity, current_player_id, require_admin
+from . import profile as prof
 from .bot import router as bot_router, setup_bot
 from .catalog import CATALOG
-from .db import InventoryItem, PlayerTank, SessionLocal, UpgradeLog, init_db, Balance
+from .db import Balance, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
 
-ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
 FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", Path(__file__).resolve().parents[2] / "frontend"))
 
 
@@ -87,17 +87,22 @@ def build_state(db, player_id: str, now) -> dict:
             "tanks": tanks, "inventory": inventory, "upgrades": upgrades}
 
 
-def run(player_id: str, action=None) -> dict:
+def run(player_id: str, action=None, ident: Identity | None = None, must_exist: bool = False) -> dict:
     """Одна транзакция: блокировка игрока -> начисление дохода -> действие -> состояние."""
     for attempt in range(2):
         now = eco.utcnow()
         try:
             with SessionLocal() as db:
                 with db.begin():
-                    eco.get_or_create_player(db, player_id, now)
+                    if must_exist and db.get(Player, player_id) is None:
+                        raise eco.EconomyError("player_not_found", "Игрок не найден", 404)
+                    player = eco.get_or_create_player(db, player_id, now)
+                    if ident is not None:
+                        prof.touch(db, player, ident.username, ident.first_name, now)
                     eco.accrue_all(db, player_id, now)
                     extra = action(db, now) if action else None
                     state = build_state(db, player_id, now)
+                    state["profile"] = prof.profile_dict(player, ident.is_admin if ident else False)
             break
         except IntegrityError:
             # два первых запроса нового игрока одновременно: второй повторяем, игрок уже создан
@@ -114,42 +119,102 @@ def catalog():
 
 
 @app.get("/api/state")
-def state(player_id: str = Depends(current_player_id)):
-    return run(player_id)
+def state(ident: Identity = Depends(current_identity)):
+    return run(ident.id, ident=ident)
 
 
 @app.post("/api/tanks/{player_tank_id}/upgrade")
-def upgrade(player_tank_id: int, player_id: str = Depends(current_player_id)):
+def upgrade(player_tank_id: int, ident: Identity = Depends(current_identity)):
     def act(db, now):
-        pt = eco.upgrade_tank(db, player_id, player_tank_id, now)
+        pt = eco.upgrade_tank(db, ident.id, player_tank_id, now)
         return {"upgraded": pt.id, "level": pt.level}
-    return run(player_id, act)
+    return run(ident.id, act, ident=ident)
 
 
 @app.post("/api/items/{item_id}/use")
-def use(item_id: str, player_id: str = Depends(current_player_id)):
-    return run(player_id, lambda db, now: eco.use_item(db, player_id, item_id, now))
+def use(item_id: str, ident: Identity = Depends(current_identity)):
+    return run(ident.id, lambda db, now: eco.use_item(db, ident.id, item_id, now), ident=ident)
 
+
+class NicknameIn(BaseModel):
+    nickname: str
+
+
+@app.post("/api/profile/nickname")
+def set_my_nickname(body: NicknameIn, ident: Identity = Depends(current_identity)):
+    def act(db, now):
+        return {"nickname": prof.set_nickname(db, ident.id, body.nickname, ident.id, now)}
+    return run(ident.id, act, ident=ident)
+
+
+# ---------------- админка ----------------
 
 class GrantIn(BaseModel):
     player_id: str              # полный id: "tg:123" или "dev:test"
     asset: str                  # id валюты или предмета
-    amount: str                 # строка, чтобы не терять точность
+    amount: str                 # строка, чтобы не терять точность; минус — списать
 
 
 @app.post("/api/admin/grant")
-def admin_grant(body: GrantIn, x_admin_token: str | None = Header(default=None)):
-    """Выдача валют/предметов вручную (тесты, компенсации). Только с ADMIN_TOKEN."""
-    if not ADMIN_TOKEN or x_admin_token != ADMIN_TOKEN:
-        raise HTTPException(403, "Нет доступа")
+def admin_grant(body: GrantIn, admin: str = Depends(require_admin)):
+    """Выдача (или списание при отрицательном amount) валют и предметов."""
+    try:
+        amount = Decimal(body.amount.replace(",", "."))
+    except Exception:
+        raise HTTPException(400, "Неверное количество")
+    if amount == 0:
+        raise HTTPException(400, "Количество не может быть 0")
 
     def act(db, now):
+        ref = f"admin:{admin}"
         if body.asset in CATALOG.currencies:
-            eco.change_balance(db, body.player_id, body.asset, Decimal(body.amount), "grant", "admin", now)
+            eco.change_balance(db, body.player_id, body.asset, amount, "grant", ref, now)
         else:
-            eco.change_item(db, body.player_id, body.asset, int(body.amount), "grant", "admin", now)
-        return {"granted": body.asset, "amount": body.amount}
-    return run(body.player_id, act)
+            if amount != amount.to_integral_value():
+                raise eco.EconomyError("bad_amount", "Предметы выдаются целым числом")
+            eco.change_item(db, body.player_id, body.asset, int(amount), "grant", ref, now)
+        return {"granted": body.asset, "amount": format(amount.normalize(), "f")}
+    return run(body.player_id, act, must_exist=True)
+
+
+def _player_row(p: Player, balances: dict) -> dict:
+    return {
+        "id": p.id, "nickname": p.nickname, "tg_username": p.tg_username, "first_name": p.first_name,
+        "created_at": p.created_at.isoformat() + "Z",
+        "last_seen_at": p.last_seen_at.isoformat() + "Z" if p.last_seen_at else None,
+        "balances": balances,
+    }
+
+
+@app.get("/api/admin/players")
+def admin_players(q: str = "", admin: str = Depends(require_admin)):
+    with SessionLocal() as db:
+        players = prof.search_players(db, q)
+        ids = [p.id for p in players]
+        bal: dict[str, dict] = {i: {} for i in ids}
+        if ids:
+            for b in db.execute(select(Balance).where(Balance.player_id.in_(ids))).scalars():
+                bal[b.player_id][b.currency] = s(b.amount)
+        total = db.query(Player).count()
+        return {"total": total, "players": [_player_row(p, bal[p.id]) for p in players]}
+
+
+@app.get("/api/admin/players/{player_id}")
+def admin_player(player_id: str, admin: str = Depends(require_admin)):
+    state = run(player_id, must_exist=True)
+    with SessionLocal() as db:
+        p = db.get(Player, player_id)
+        state["player"] = _player_row(p, state["balances"])
+        state["nickname_history"] = prof.nickname_history(db, player_id)
+    return state
+
+
+@app.post("/api/admin/players/{player_id}/nickname")
+def admin_set_nickname(player_id: str, body: NicknameIn, admin: str = Depends(require_admin)):
+    def act(db, now):
+        return {"nickname": prof.set_nickname(db, player_id, body.nickname, f"admin:{admin}", now)}
+    run(player_id, act, must_exist=True)
+    return admin_player(player_id, admin)
 
 
 if FRONTEND_DIR.exists():

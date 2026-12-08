@@ -5,7 +5,7 @@ import os
 from datetime import datetime
 
 from sqlalchemy import (
-    DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, create_engine,
+    DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, create_engine, inspect, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -31,6 +31,22 @@ class Base(DeclarativeBase):
 class Player(Base):
     __tablename__ = "players"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    nickname: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    nickname_key: Mapped[str | None] = mapped_column(String(32), nullable=True, unique=True)  # для уникальности без учёта регистра
+    tg_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    first_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class NicknameLog(Base):
+    """История ников: кто, когда и на что поменял."""
+    __tablename__ = "nickname_log"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    old_nickname: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    new_nickname: Mapped[str] = mapped_column(String(32))
+    changed_by: Mapped[str] = mapped_column(String(64))   # id игрока или админа
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
@@ -92,3 +108,21 @@ class Transaction(Base):
 
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    _add_missing_columns()
+
+
+def _add_missing_columns() -> None:
+    """Простая миграция: добавляет новые колонки в уже существующие таблицы (данные не трогает)."""
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            existing = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in existing:
+                    continue
+                ddl = col.type.compile(dialect=engine.dialect)
+                conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}'))
+                print(f"migration: {table.name}.{col.name} added", flush=True)
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_players_nickname_key ON players (nickname_key)"))
