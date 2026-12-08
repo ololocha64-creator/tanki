@@ -207,11 +207,18 @@
       const need = it.use.cost, ok = q >= need;
       const pct = Math.min(100, Math.round((q / need) * 100));
       actions += `
-        <div class="subtitle">СОБРАТЬ</div>
+        <div class="subtitle">${it.use.label === "АКТИВИРОВАТЬ" ? "АКТИВАЦИЯ" : "СОБРАТЬ"}</div>
         <div class="kv"><span>${esc(res.name)}</span><b>${Math.min(q, need)} / ${need}</b></div>
         <div class="progress"><i style="width:${pct}%"></i></div>
-        <button class="btn block" data-use="${id}" ${ok ? "" : "disabled"}>СОБРАТЬ ${esc(res.name.toUpperCase())}</button>`;
-    } else if (!it.price && !catalog.items.some((i) => i.use && i.use.type === "craft" && i.use.result === id)) {
+        <button class="btn block" data-use="${id}" ${ok ? "" : "disabled"}>${esc(it.use.label || "СОБРАТЬ")} ${esc(res.name.toUpperCase())}</button>`;
+    } else if (it.use && it.use.type === "open") {
+      actions += `
+        <div style="height:12px"></div>
+        <button class="btn block" data-open="${id}" ${q > 0 ? "" : "disabled"}>ОТКРЫТЬ${q > 1 ? ` (${q})` : ""}</button>
+        <div class="subtitle">СОДЕРЖИМОЕ</div>
+        <div class="drops">${it.use.drops.map((d) => { const x = dropInfo(d); return `
+          <div class="drop" style="--rc:${rarity(d.chance)}">${icon(x.image)}<div class="dn">${esc(x.label)}</div><div class="dc">${fmt(d.chance, 2)}%</div></div>`; }).join("")}</div>`;
+    } else if (!it.price) {
       actions += `<div style="height:14px"></div>
         <button class="btn block" disabled>ИСПОЛЬЗОВАТЬ</button>
         <p class="btn-note" style="text-align:center">Механика использования ожидает утверждения</p>`;
@@ -220,9 +227,7 @@
     // откуда берётся (для контейнеров из крафта)
     const src = catalog.items.find((i) => i.use && i.use.type === "craft" && i.use.result === id);
     if (src) actions += `<div class="subtitle">КАК ПОЛУЧИТЬ</div>
-        <button class="kv link-row" data-item="${src.id}"><span>Собрать из ${src.use.cost} × ${esc(src.name)}</span><b>›</b></button>
-        <div style="height:10px"></div><button class="btn block" disabled>ОТКРЫТЬ</button>
-        <p class="btn-note" style="text-align:center">Содержимое контейнера ожидает утверждения</p>`;
+        <button class="kv link-row" data-item="${src.id}"><span>${src.use.cost} × ${esc(src.name)}</span><b>›</b></button>`;
 
     openSheet(`
       ${icon(it.image, "hero")}
@@ -253,7 +258,7 @@
       renderAll();
       const r = state.result || {};
       if (r.crafted) {
-        toast(`Собран: ${r.name}!`);
+        toast(`Получен: ${r.name}!`);
         if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
         openItem(r.crafted);
       } else { closeSheet(); toast("Готово"); }
@@ -449,6 +454,101 @@
     } catch (e) { toast(e.message, true); }
   }
 
+
+  // ---------- контейнеры: содержимое и рулетка как в CS2 ----------
+  function rarity(ch) {
+    ch = Number(ch);
+    if (ch <= 1) return "#e4ae39";   // золото
+    if (ch <= 5) return "#eb4b4b";   // красный
+    if (ch <= 10) return "#d32ce6";  // розовый
+    if (ch <= 20) return "#8847ff";  // фиолетовый
+    if (ch <= 30) return "#4b69ff";  // синий
+    return "#5e98d9";                // голубой
+  }
+  function dropInfo(d, amount) {
+    if (d.item) {
+      const it = catalog.items.find((i) => i.id === d.item);
+      return { image: it.image, label: (Number(d.qty) > 1 ? `${d.qty} × ` : "") + it.name };
+    }
+    const c = catalog.currencies.find((x) => x.id === d.currency);
+    const amt = amount || d.amount;
+    return { image: c.image, label: `${amt ? fmt(amt) : `${d.min}–${d.max}`} ${c.name}` };
+  }
+  function pickWeighted(drops) {
+    let x = Math.random() * 100;
+    for (const d of drops) { if ((x -= Number(d.chance)) < 0) return d; }
+    return drops[drops.length - 1];
+  }
+  function tileHtml(d, amount, win) {
+    const x = dropInfo(d, amount);
+    return `<div class="ctile ${win ? "is-win" : ""}" style="--rc:${rarity(d.chance)}">${icon(x.image)}<div class="cn">${esc(x.label)}</div></div>`;
+  }
+
+  let caseBusy = false, caseFinish = null;
+  async function openCase(id) {
+    if (caseBusy) return;
+    caseBusy = true;
+    const it = catalog.items.find((i) => i.id === id);
+    let res;
+    try {
+      res = await api(`/items/${id}/use`, { method: "POST" });   // результат решает сервер
+    } catch (e) { caseBusy = false; return toast(e.message, true); }
+    const r = res.result, drops = it.use.drops, win = drops[r.drop_index];
+    closeSheet();
+
+    const N = 60, WIN = 50, STEP = 110;
+    const tiles = [];
+    for (let i = 0; i < N; i++) tiles.push(i === WIN ? tileHtml(win, r.reward.amount, true) : tileHtml(pickWeighted(drops)));
+    $("#case-title").textContent = it.name.toUpperCase();
+    const strip = $("#case-strip");
+    strip.style.transition = "none"; strip.style.transform = "translateX(0)";
+    strip.innerHTML = tiles.join("");
+    $("#case-result").classList.add("hidden");
+    $("#case-skip").classList.remove("hidden");
+    $("#case").classList.remove("hidden");
+
+    const vw = $(".case-view").clientWidth;
+    const jitter = (Math.random() - 0.5) * (104 - 20);
+    const target = -(WIN * STEP + 52 - vw / 2 + jitter);
+    let lastIdx = -1, raf = 0, done = false;
+    const tick = () => {
+      const m = new DOMMatrixReadOnly(getComputedStyle(strip).transform);
+      const idx = Math.floor((-m.m41 + vw / 2) / STEP);
+      if (idx !== lastIdx) { lastIdx = idx; if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged(); }
+      if (!done) raf = requestAnimationFrame(tick);
+    };
+
+    caseFinish = () => {
+      if (done) return; done = true; cancelAnimationFrame(raf);
+      strip.style.transition = "none"; strip.style.transform = `translateX(${target}px)`;
+      strip.querySelector(".is-win").classList.add("win");
+      $("#case-skip").classList.add("hidden");
+      state = res; syncedAt = Date.now(); renderAll();
+      if (r.reward.kind === "currency") bumpCurrency(r.reward.id);
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      const x = dropInfo(win, r.reward.amount);
+      $("#case-result").style.setProperty("--rc", rarity(win.chance));
+      $("#case-result").innerHTML = `
+        <div class="big">+${esc(x.label)}</div>
+        <div class="sub">Шанс ${fmt(win.chance, 2)}% · осталось контейнеров: ${r.left}</div>
+        <div class="two">
+          <button class="btn" id="case-close">ЗАБРАТЬ</button>
+          <button class="btn" id="case-again" ${r.left > 0 ? "" : "disabled"}>ОТКРЫТЬ ЕЩЁ</button>
+        </div>`;
+      $("#case-result").classList.remove("hidden");
+      $("#case-close").onclick = () => { $("#case").classList.add("hidden"); openItem(id); };
+      $("#case-again").onclick = () => openCase(id);
+      caseBusy = false;
+    };
+
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      strip.style.transition = "transform 6.2s cubic-bezier(.08,.62,.1,1)";
+      strip.style.transform = `translateX(${target}px)`;
+      raf = requestAnimationFrame(tick);
+    }));
+    strip.addEventListener("transitionend", caseFinish, { once: true });
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -457,6 +557,8 @@
     if (qb) { buyQty = Math.max(1, Math.min(100, buyQty + Number(qb.dataset.qty))); return openItem(currentItem, true); }
     const buy = e.target.closest("[data-buy]");
     if (buy) return buyItem(buy.dataset.buy);
+    const op = e.target.closest("[data-open]");
+    if (op) return openCase(op.dataset.open);
     const use = e.target.closest("[data-use]");
     if (use) return useItem(use.dataset.use);
     const tank = e.target.closest("[data-tank]");
@@ -484,6 +586,7 @@
   $("#nick-cancel").addEventListener("click", () => { if (!nickForced) $("#nick-modal").classList.add("hidden"); });
   $("#btn-admin").addEventListener("click", openAdmin);
   $("#btn-top").addEventListener("click", openTop);
+  $("#case-skip").addEventListener("click", () => caseFinish && caseFinish());
   $("#admin-me").addEventListener("click", () => openPlayer(state.profile.id));
   $("#admin-q").addEventListener("input", (e) => { clearTimeout(adminTimer); adminTimer = setTimeout(() => loadPlayers(e.target.value), 300); });
 

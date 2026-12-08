@@ -309,3 +309,40 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .link-row { width: 100%; text-align: left; color: var(--gold-1); }
 .card .price { position: absolute; top: 6px; left: 6px; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 6px;
   background: linear-gradient(180deg, #ffd76a, #d9901a); color: #2a1700; }
+
+/* ---------- содержимое контейнера ---------- */
+.drops { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 12px; }
+.drop { position: relative; border-radius: 8px; padding: 6px 4px 5px; text-align: center; background: linear-gradient(180deg, #1d242d, #12171d);
+  border-bottom: 3px solid var(--rc, #5e98d9); }
+.drop .icon { height: 46px; }
+.drop .icon .star-ph svg { width: 40%; }
+.drop .dn { font-size: 10.5px; font-weight: 700; line-height: 1.15; min-height: 24px; display: grid; place-items: center; }
+.drop .dc { font-size: 11px; font-weight: 800; color: var(--rc, #5e98d9); }
+
+/* ---------- рулетка ---------- */
+.case { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; justify-content: center; gap: 18px;
+  background: radial-gradient(80% 60% at 50% 45%, rgba(60,45,15,.85), rgba(5,7,10,.97)); animation: fade .25s; }
+.case-title { text-align: center; font-weight: 900; letter-spacing: .18em; font-size: 18px;
+  background: linear-gradient(180deg, var(--gold-1), var(--gold-2)); -webkit-background-clip: text; color: transparent; }
+.case-view { position: relative; height: 150px; overflow: hidden;
+  background: linear-gradient(180deg, #0b0f14, #161c24 50%, #0b0f14);
+  border-top: 1px solid rgba(224,169,58,.5); border-bottom: 1px solid rgba(224,169,58,.5);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+.case-strip { position: absolute; top: 12px; left: 0; display: flex; gap: 6px; will-change: transform; }
+.ctile { flex: 0 0 104px; height: 126px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  padding: 6px 4px; background: linear-gradient(180deg, #232b35 0%, #151a21 70%, var(--rc) 160%); border-bottom: 4px solid var(--rc); }
+.ctile .icon { width: 92px; height: 74px; flex: 0 0 74px; }
+.ctile .icon .star-ph svg { width: 44%; }
+.ctile .cn { font-size: 11px; font-weight: 800; text-align: center; line-height: 1.15; min-height: 26px; display: grid; place-items: center; }
+.ctile.win { box-shadow: 0 0 0 2px var(--rc), 0 0 26px var(--rc); transform: scale(1.04); transition: transform .3s, box-shadow .3s; }
+.case-marker { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: var(--gold-1);
+  box-shadow: 0 0 10px var(--gold-2), 0 0 2px #fff; }
+.case-marker::before, .case-marker::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%);
+  border: 8px solid transparent; }
+.case-marker::before { top: 0; border-top-color: var(--gold-1); }
+.case-marker::after { bottom: 0; border-bottom-color: var(--gold-1); }
+.case-result { text-align: center; padding: 0 20px; animation: rise .35s ease; }
+.case-result .big { font-size: 26px; font-weight: 900; color: var(--rc, var(--gold-1)); text-shadow: 0 0 18px var(--rc); }
+.case-result .sub { color: var(--muted); font-size: 13px; margin: 4px 0 14px; }
+.case-result .two { max-width: 360px; margin: 0 auto; }
+#case-skip { margin-top: 0; }

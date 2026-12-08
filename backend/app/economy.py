@@ -1,6 +1,7 @@
 """Вся экономика игры. Выполняется только на сервере, время — только серверное (UTC)."""
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, Decimal
 
@@ -190,7 +191,44 @@ def use_item(db: Session, player_id: str, item_id: str, now: datetime, cat: Cata
         change_item(db, player_id, item_id, -cost, "craft", ref, now, cat)
         change_item(db, player_id, result, rq, "craft", ref, now, cat)
         return {"crafted": result, "qty": rq, "spent": cost, "name": cat.items[result]["name"]}
+    if use.get("type") == "open":
+        return open_container(db, player_id, item_id, now, cat)
     raise EconomyError("use_not_implemented", "Тип использования не поддерживается", 501)
+
+
+def roll_drop(drops: list[dict], rng=secrets.randbelow) -> int:
+    """Индекс выпавшей награды. Шансы в процентах (допускаются дроби до 0.01%)."""
+    weights = [int(Decimal(str(d["chance"])) * 100) for d in drops]
+    x = rng(sum(weights))
+    for i, w in enumerate(weights):
+        if x < w:
+            return i
+        x -= w
+    return len(weights) - 1
+
+
+def open_container(db: Session, player_id: str, item_id: str, now: datetime,
+                   cat: Catalog = CATALOG, rng=secrets.randbelow) -> dict:
+    drops = cat.items[item_id]["use"]["drops"]
+    if _item_qty(db, player_id, item_id) < 1:
+        raise EconomyError("not_enough_items", "Нет контейнера на складе", 409)
+    idx = roll_drop(drops, rng)
+    d = drops[idx]
+    ref = f"open:{item_id}#{idx}"
+    change_item(db, player_id, item_id, -1, "open", ref, now, cat)
+    if "item" in d:
+        qty = int(d.get("qty", 1))
+        change_item(db, player_id, d["item"], qty, "open", ref, now, cat)
+        reward = {"kind": "item", "id": d["item"], "amount": str(qty), "name": cat.items[d["item"]]["name"],
+                  "image": cat.items[d["item"]].get("image")}
+    else:
+        amount = Decimal(d["amount"]) if "amount" in d else Decimal(int(d["min"]) + rng(int(d["max"]) - int(d["min"]) + 1))
+        change_balance(db, player_id, d["currency"], amount, "open", ref, now, cat)
+        c = cat.currencies[d["currency"]]
+        reward = {"kind": "currency", "id": d["currency"], "amount": format(amount.normalize(), "f"),
+                  "name": c["name"], "image": c.get("image")}
+    return {"opened": item_id, "drop_index": idx, "chance": d["chance"], "reward": reward,
+            "left": _item_qty(db, player_id, item_id)}
 
 
 def _item_qty(db: Session, player_id: str, item_id: str) -> int:

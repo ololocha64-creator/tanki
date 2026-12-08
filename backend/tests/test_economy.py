@@ -115,10 +115,56 @@ def test_basic_tanks_not_upgradable(db):
 
 
 def test_certificate_use_not_invented(db):
-    eco.change_item(db, PID, "cert_hawk", 1, "grant", "test", T0)
+    eco.change_item(db, PID, "cert_pass", 1, "grant", "test", T0)
     with pytest.raises(eco.EconomyError) as e:
-        eco.use_item(db, PID, "cert_hawk", T0)
+        eco.use_item(db, PID, "cert_pass", T0)
     assert e.value.code == "use_not_configured"
+
+
+def test_drop_tables_match_spec():
+    def table(cid):
+        out = {}
+        for d in CATALOG.items[cid]["use"]["drops"]:
+            key = d.get("item") or (d["currency"], d.get("amount") or (d["min"], d["max"]))
+            out[key] = d["chance"]
+        return out
+    assert table("container_pride") == {("pride", "5"): 50, "cert_jikis": 15, "cert_opxuge9l": 15, ("premium", (5, 10)): 20}
+    assert table("container_jikis") == {("pride", "500"): 30, ("pride", "1000"): 20, "cert_pass": 10, "cert_hawk": 20, "cert_box": 20}
+    assert table("container_opxuge9l") == {("pride", "300"): 40, ("pride", "2000"): 20, "cert_hawk": 10, "cert_tier_5": 9,
+        "cert_tier_6": 5, "cert_tier_7": 5, "cert_tier_8": 5, "cert_tier_9": 5, "cert_tier_10": 1}
+    assert table("container_hawk") == {("pride", "1000"): 95, "cert_hangar": 5}
+    rules = {c: (CATALOG.items[c]["use"]["cost"], CATALOG.items[c]["use"]["result"])
+             for c in ("cert_pride", "cert_jikis", "cert_opxuge9l", "cert_hawk")}
+    assert rules == {"cert_pride": (5, "container_pride"), "cert_jikis": (5, "container_jikis"),
+                     "cert_opxuge9l": (5, "container_opxuge9l"), "cert_hawk": (1, "container_hawk")}
+
+
+def test_roll_distribution():
+    import random
+    r = random.Random(1)
+    drops = CATALOG.items["container_opxuge9l"]["use"]["drops"]
+    n = 200_000
+    counts = [0] * len(drops)
+    for _ in range(n):
+        counts[eco.roll_drop(drops, lambda k: r.randrange(k))] += 1
+    for d, c in zip(drops, counts):
+        assert abs(c / n * 100 - d["chance"]) < 0.4, (d, c / n * 100)
+
+
+def test_open_container(db):
+    with pytest.raises(eco.EconomyError):
+        eco.use_item(db, PID, "container_hawk", T0)          # нет контейнера
+    eco.change_item(db, PID, "cert_hawk", 1, "grant", "test", T0)
+    eco.use_item(db, PID, "cert_hawk", T0)                   # 1 сертификат -> контейнер
+    assert eco._item_qty(db, PID, "container_hawk") == 1
+    r = eco.open_container(db, PID, "container_hawk", T0, rng=lambda k: 0)   # первый слот: 1000 прайд
+    assert r["reward"] == {"kind": "currency", "id": "pride", "amount": "1000", "name": "ПРАЙД", "image": "assets/cur_pride.webp"}
+    assert bal(db, "pride") == 1000 and eco._item_qty(db, PID, "container_hawk") == 0
+    # диапазон 5–10 премиума
+    eco.change_item(db, PID, "container_pride", 1, "grant", "test", T0)
+    seq = iter([9999, 3])          # 9999 из 10000 -> последний слот (премиум), затем 5+3=8
+    r = eco.open_container(db, PID, "container_pride", T0, rng=lambda k: next(seq))
+    assert r["reward"]["id"] == "premium" and r["reward"]["amount"] == "8" and bal(db, "premium") == 8
 
 
 def test_buy_pride_certificates_and_craft_container(db):
@@ -143,7 +189,7 @@ def test_buy_pride_certificates_and_craft_container(db):
 
 def test_all_certificates_in_catalog():
     ids = {i["id"] for i in CATALOG.raw["items"] if i["category"] == "certificates"}
-    assert ids == {"cert_hangar", "cert_box", "cert_opxuge9l", "cert_pride", "cert_hawk", "cert_jikis",
+    assert ids == {"cert_hangar", "cert_box", "cert_opxuge9l", "cert_pride", "cert_hawk", "cert_jikis", "cert_pass",
                    *{f"cert_tier_{n}" for n in range(5, 11)}}
 
 

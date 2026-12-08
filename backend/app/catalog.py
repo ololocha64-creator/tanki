@@ -64,6 +64,19 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
         if use and use.get("type") == "craft":
             if use.get("result") not in cat.items or int(use.get("cost", 0)) < 1 or int(use.get("result_qty", 1)) < 1:
                 raise ValueError(f"Предмет {it['id']}: неверный рецепт крафта")
+        if use and use.get("type") == "open":
+            drops = use.get("drops") or []
+            if not drops or sum(Decimal(str(d["chance"])) for d in drops) != 100:
+                raise ValueError(f"Контейнер {it['id']}: сумма шансов должна быть 100%")
+            for d in drops:
+                if "item" in d:
+                    if d["item"] not in cat.items or int(d.get("qty", 1)) < 1:
+                        raise ValueError(f"Контейнер {it['id']}: неверный предмет {d.get('item')}")
+                elif d.get("currency") in cat.currencies:
+                    if "amount" not in d and not (int(d["min"]) >= 1 and int(d["max"]) >= int(d["min"])):
+                        raise ValueError(f"Контейнер {it['id']}: неверное количество валюты")
+                else:
+                    raise ValueError(f"Контейнер {it['id']}: неизвестная награда {d}")
 
     for t in raw["tanks"]:
         if t["income_currency"] not in cat.currencies:
