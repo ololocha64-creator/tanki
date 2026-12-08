@@ -19,7 +19,12 @@ ADMIN_TOKEN=secret uvicorn app.main:app --port 8000
 |---|---|
 | `DATABASE_URL` | PostgreSQL (`postgresql+psycopg://…`). Без неё используется SQLite `game.db` |
 | `BOT_TOKEN` | Режим Telegram Mini App: игрок определяется по подписанным initData. Без неё работает dev-режим с заголовком `X-Player-Id` |
+| `PUBLIC_URL` | Адрес игры для кнопки бота. На Railway берётся сам из `RAILWAY_PUBLIC_DOMAIN` (нужен Generate Domain) |
 | `ADMIN_TOKEN` | Ключ для `POST /api/admin/grant` (ручная выдача валют и предметов) |
+
+## Telegram-бот
+
+Если задан `BOT_TOKEN`, при старте сервер ставит вебхук `/tg/webhook` и кнопку меню «Играть». На `/start` бот присылает кнопку, которая открывает игру.
 
 ## API
 

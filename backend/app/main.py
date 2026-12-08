@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from . import economy as eco
 from .auth import current_player_id
+from .bot import router as bot_router, setup_bot
 from .catalog import CATALOG
 from .db import InventoryItem, PlayerTank, SessionLocal, UpgradeLog, init_db, Balance
 
@@ -23,10 +24,17 @@ FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", Path(__file__).resolve().parents[2
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    try:
+        await setup_bot()
+    except Exception as e:  # бот не должен ронять игру
+        print("bot setup failed:", e)
     yield
 
 
 app = FastAPI(title="Tank Economy", lifespan=lifespan)
+
+
+app.include_router(bot_router)
 
 
 @app.exception_handler(eco.EconomyError)
