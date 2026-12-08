@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d1117">
+<title>Ангар</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<div id="app">
+  <header class="topbar" id="currencies"></header>
+
+  <main class="hangar">
+    <div class="section-title"><span>АНГАР</span><small id="income-total"></small></div>
+    <div id="tanks" class="tank-list"></div>
+  </main>
+
+  <nav class="bottombar">
+    <button id="btn-storage" class="btn-storage">
+      <span class="btn-storage-icon">
+        <svg viewBox="0 0 24 24"><path d="M3 9l9-5 9 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M7 20v-7h10v7M7 16h10"/></svg>
+      </span>
+      СКЛАД
+    </button>
+  </nav>
+</div>
+
+<!-- Склад -->
+<div id="storage" class="screen hidden">
+  <div class="screen-head">
+    <button class="back" data-close="storage">‹</button>
+    <h2>СКЛАД</h2>
+    <span></span>
+  </div>
+  <div id="storage-tabs" class="tabs"></div>
+  <div id="storage-grid" class="grid"></div>
+</div>
+
+<!-- Нижние листы (детали предмета / танка) -->
+<div id="sheet-backdrop" class="backdrop hidden"></div>
+<div id="sheet" class="sheet hidden"></div>
+
+<div id="toast" class="toast hidden"></div>
+<div id="loader" class="loader"><div class="spinner"></div></div>
+
+<script src="app.js"></script>
+</body>
+</html>

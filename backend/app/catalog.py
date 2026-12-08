@@ -1,0 +1,88 @@
+"""Загрузка и проверка каталога (валюты, предметы, танки)."""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from decimal import Decimal
+from pathlib import Path
+
+CATALOG_PATH = Path(os.getenv("CATALOG_PATH", Path(__file__).with_name("catalog.json")))
+
+
+@dataclass(frozen=True)
+class TankLevel:
+    level: int
+    income_per_day: Decimal
+    cost_currency: str | None = None
+    cost_amount: Decimal | None = None  # цена перехода НА этот уровень
+
+
+@dataclass(frozen=True)
+class TankDef:
+    id: str
+    name: str
+    image: str | None
+    income_currency: str
+    levels: dict[int, TankLevel]
+
+    @property
+    def max_level(self) -> int:
+        return max(self.levels)
+
+
+@dataclass
+class Catalog:
+    raw: dict
+    currencies: dict[str, dict] = field(default_factory=dict)
+    categories: dict[str, dict] = field(default_factory=dict)
+    items: dict[str, dict] = field(default_factory=dict)
+    tanks: dict[str, TankDef] = field(default_factory=dict)
+    starter: dict = field(default_factory=dict)
+
+
+def _public(raw: dict) -> dict:
+    """Каталог без служебных _comment-полей — отдаётся клиенту."""
+    return {k: v for k, v in raw.items() if not k.startswith("_")}
+
+
+def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    cat = Catalog(raw=_public(raw))
+    cat.currencies = {c["id"]: c for c in raw["currencies"]}
+    cat.categories = {c["id"]: c for c in raw["item_categories"]}
+
+    for it in raw["items"]:
+        if it["category"] not in cat.categories:
+            raise ValueError(f"Предмет {it['id']}: неизвестная категория {it['category']}")
+        cat.items[it["id"]] = it
+
+    for t in raw["tanks"]:
+        if t["income_currency"] not in cat.currencies:
+            raise ValueError(f"Танк {t['id']}: неизвестная валюта дохода")
+        levels: dict[int, TankLevel] = {}
+        for lv in t["levels"]:
+            cost = lv.get("upgrade_cost")
+            if cost and cost["currency"] not in cat.currencies:
+                raise ValueError(f"Танк {t['id']} ур.{lv['level']}: неизвестная валюта цены")
+            levels[lv["level"]] = TankLevel(
+                level=lv["level"],
+                income_per_day=Decimal(lv["income_per_day"]),
+                cost_currency=cost["currency"] if cost else None,
+                cost_amount=Decimal(cost["amount"]) if cost else None,
+            )
+        if sorted(levels) != list(range(1, len(levels) + 1)):
+            raise ValueError(f"Танк {t['id']}: уровни должны идти подряд с 1")
+        for n in range(2, len(levels) + 1):
+            if levels[n].cost_amount is None:
+                raise ValueError(f"Танк {t['id']}: нет цены перехода на уровень {n}")
+        cat.tanks[t["id"]] = TankDef(t["id"], t["name"], t.get("image"), t["income_currency"], levels)
+
+    cat.starter = raw.get("starter", {})
+    for tid in cat.starter.get("tanks", []):
+        if tid not in cat.tanks:
+            raise ValueError(f"starter: неизвестный танк {tid}")
+    return cat
+
+
+CATALOG = load_catalog()

@@ -1,0 +1,66 @@
+{
+  "_comment": "Каталог игры. Новые валюты, танки и предметы добавляются здесь, без изменений кода. image: null -> белая звезда-заглушка. Чтобы подставить оригинал, положите файл в frontend/assets/ и впишите путь, например \"assets/line.png\".",
+
+  "currencies": [
+    { "id": "line",    "name": "ЛАЙН",    "image": "assets/cur_line.webp", "hint": "Синяя монета со львом" },
+    { "id": "pride",   "name": "ПРАЙД",   "image": "assets/cur_pride.webp", "hint": "Золотая монета со львом" },
+    { "id": "premium", "name": "ПРЕМИУМ", "image": "assets/cur_premium.webp", "hint": "Золотой кубок в лавровом венке" },
+    { "id": "gold",    "name": "ГОЛДА",   "image": "assets/cur_gold.webp", "hint": "Круглая золотая монета без изображения" }
+  ],
+
+  "item_categories": [
+    { "id": "certificates", "name": "Сертификаты" },
+    { "id": "containers",   "name": "Контейнеры" },
+    { "id": "collectibles", "name": "Коллекционные" },
+    { "id": "other",        "name": "Прочие" }
+  ],
+
+  "items": [
+    { "id": "cert_hangar",   "category": "certificates", "name": "Сертификат «Ангар»",     "image": "assets/cert_hangar.webp", "description": "Описание ожидает согласования с заказчиком.", "use": null },
+    { "id": "cert_box",      "category": "certificates", "name": "Сертификат «Шкатулка»",  "image": "assets/cert_box.webp", "description": "Описание ожидает согласования с заказчиком.", "use": null },
+    { "id": "cert_tier_5",   "category": "certificates", "name": "Сертификат V уровня",    "image": "assets/cert_tier_5.webp", "description": "Описание ожидает согласования с заказчиком.", "use": null },
+    { "id": "cert_tier_6",   "category": "certificates", "name": "Сертификат VI уровня",   "image": "assets/cert_tier_6.webp", "description": "Описание ожидает согласования с заказчиком.", "use": null },
+    { "id": "cert_tier_7",   "category": "certificates", "name": "Сертификат VII уровня",  "image": "assets/cert_tier_7.webp", "description": "Описание ожидает согласования с заказчиком.", "use": null },
+    { "id": "cert_tier_8",   "category": "certificates", "name": "Сертификат VIII уровня", "image": "assets/cert_tier_8.webp", "description": "Описание ожидает согласования с заказчиком.", "use": null },
+    { "id": "cert_tier_9",   "category": "certificates", "name": "Сертификат IX уровня",   "image": "assets/cert_tier_9.webp", "description": "Описание ожидает согласования с заказчиком.", "use": null },
+    { "id": "cert_tier_10",  "category": "certificates", "name": "Сертификат X уровня",    "image": "assets/cert_tier_10.webp", "description": "Описание ожидает согласования с заказчиком.", "use": null },
+    { "id": "cert_opxuge9l", "category": "certificates", "name": "Сертификат OPXUGE9L",    "image": "assets/cert_opxuge9l.webp", "description": "Предназначен для получения специального контейнера.", "use": null },
+    { "id": "cert_pride",    "category": "certificates", "name": "Сертификат «Прайд»",     "image": "assets/cert_pride.webp", "description": "Предназначен для получения специального контейнера.", "use": null },
+    { "id": "cert_hawk",     "category": "certificates", "name": "Сертификат «Ястреб»",    "image": "assets/cert_hawk.webp", "description": "Предназначен для получения специального контейнера.", "use": null },
+    { "id": "cert_jikis",    "category": "certificates", "name": "Сертификат JIKIS",       "image": "assets/cert_jikis.webp", "description": "Предназначен для получения специального контейнера.", "use": null },
+
+    { "id": "container_opxuge9l", "category": "containers", "name": "Контейнер OPXUGE9L",  "image": "assets/container_opxuge9l.webp", "description": "Содержимое и шансы ожидают согласования с заказчиком.", "use": null },
+    { "id": "container_pride",    "category": "containers", "name": "Контейнер «Прайд»",   "image": "assets/container_pride.webp",    "description": "Содержимое и шансы ожидают согласования с заказчиком.", "use": null },
+    { "id": "container_hawk",     "category": "containers", "name": "Контейнер «Ястреб»",  "image": "assets/container_hawk.webp",     "description": "Содержимое и шансы ожидают согласования с заказчиком.", "use": null },
+    { "id": "container_jikis",    "category": "containers", "name": "Контейнер JIKIS",     "image": "assets/container_jikis.webp",    "description": "Содержимое и шансы ожидают согласования с заказчиком.", "use": null }
+  ],
+
+  "tanks": [
+    { "id": "tank_1", "name": "Havok_Exe", "image": "assets/tank_havok.webp", "income_currency": "line",
+      "levels": [ { "level": 1, "income_per_day": "0.1" } ] },
+    { "id": "tank_2", "name": "BAHAH", "image": "assets/tank_bahah.webp", "income_currency": "line",
+      "levels": [ { "level": 1, "income_per_day": "0.1" } ] },
+    { "id": "tank_3", "name": "JIUCUX", "image": "assets/tank_jiucux.webp", "income_currency": "line",
+      "levels": [ { "level": 1, "income_per_day": "0.1" } ] },
+    { "id": "tank_4", "name": "JIKIS", "image": "assets/tank_jikis.webp", "income_currency": "line",
+      "levels": [
+        { "level": 1,  "income_per_day": "0.20" },
+        { "level": 2,  "income_per_day": "0.22", "upgrade_cost": { "currency": "line", "amount": "20" } },
+        { "level": 3,  "income_per_day": "0.23", "upgrade_cost": { "currency": "line", "amount": "30" } },
+        { "level": 4,  "income_per_day": "0.24", "upgrade_cost": { "currency": "line", "amount": "40" } },
+        { "level": 5,  "income_per_day": "0.25", "upgrade_cost": { "currency": "line", "amount": "50" } },
+        { "level": 6,  "income_per_day": "0.26", "upgrade_cost": { "currency": "line", "amount": "60" } },
+        { "level": 7,  "income_per_day": "0.27", "upgrade_cost": { "currency": "line", "amount": "70" } },
+        { "level": 8,  "income_per_day": "0.28", "upgrade_cost": { "currency": "line", "amount": "80" } },
+        { "level": 9,  "income_per_day": "0.29", "upgrade_cost": { "currency": "line", "amount": "90" } },
+        { "level": 10, "income_per_day": "0.30", "upgrade_cost": { "currency": "line", "amount": "100" } }
+      ] }
+  ],
+
+  "_starter_comment": "В ТЗ не сказано, как игрок получает танки. Временно все 4 выдаются новому игроку — поменяйте здесь после согласования.",
+  "starter": {
+    "tanks": ["tank_1", "tank_2", "tank_3", "tank_4"],
+    "currencies": {},
+    "items": {}
+  }
+}

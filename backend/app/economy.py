@@ -1,0 +1,165 @@
+"""Вся экономика игры. Выполняется только на сервере, время — только серверное (UTC)."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from decimal import ROUND_DOWN, Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .catalog import CATALOG, Catalog
+from .db import Balance, InventoryItem, Player, PlayerTank, Transaction, UpgradeLog
+
+SECONDS_PER_DAY = Decimal(86400)
+Q = Decimal("0.00000001")
+
+
+class EconomyError(Exception):
+    def __init__(self, code: str, message: str, status: int = 400):
+        super().__init__(message)
+        self.code, self.message, self.status = code, message, status
+
+
+def utcnow() -> datetime:
+    # naive UTC: одинаково хранится в SQLite и PostgreSQL
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+# ---------- игрок и блокировка ----------
+
+def get_or_create_player(db: Session, player_id: str, now: datetime, cat: Catalog = CATALOG) -> Player:
+    """Возвращает игрока, заблокировав его строку до конца транзакции.
+    Блокировка исключает двойное начисление/списание при параллельных запросах."""
+    player = db.execute(
+        select(Player).where(Player.id == player_id).with_for_update()
+    ).scalar_one_or_none()
+    if player:
+        return player
+
+    player = Player(id=player_id, created_at=now)
+    db.add(player)
+    for cid in cat.currencies:
+        db.add(Balance(player_id=player_id, currency=cid, amount=Decimal(0)))
+    for tid in cat.starter.get("tanks", []):
+        db.add(PlayerTank(player_id=player_id, tank_id=tid, level=1,
+                          acquired_at=now, last_accrual_at=now, total_earned=Decimal(0),
+                          accrual_remainder=Decimal(0)))
+    db.flush()
+    for cid, amount in cat.starter.get("currencies", {}).items():
+        change_balance(db, player_id, cid, Decimal(amount), "grant", "starter", now)
+    for iid, qty in cat.starter.get("items", {}).items():
+        change_item(db, player_id, iid, int(qty), "grant", "starter", now)
+    return player
+
+
+# ---------- валюты и предметы ----------
+
+def _balance_row(db: Session, player_id: str, currency: str) -> Balance:
+    row = db.execute(select(Balance).where(
+        Balance.player_id == player_id, Balance.currency == currency)).scalar_one_or_none()
+    if row is None:  # валюту добавили в каталог позже — заводим счёт на лету
+        row = Balance(player_id=player_id, currency=currency, amount=Decimal(0))
+        db.add(row)
+        db.flush()
+    return row
+
+
+def change_balance(db: Session, player_id: str, currency: str, delta: Decimal,
+                   kind: str, ref: str | None, now: datetime, cat: Catalog = CATALOG) -> Decimal:
+    if currency not in cat.currencies:
+        raise EconomyError("unknown_currency", f"Неизвестная валюта: {currency}")
+    row = _balance_row(db, player_id, currency)
+    new_amount = Decimal(row.amount) + delta
+    if new_amount < 0:
+        need = (-delta).normalize()
+        raise EconomyError("insufficient_funds",
+                           f"Недостаточно {cat.currencies[currency]['name']}: нужно {need}", 409)
+    row.amount = new_amount
+    db.add(Transaction(player_id=player_id, kind=kind, asset=currency,
+                       delta=delta, ref=ref, created_at=now))
+    return new_amount
+
+
+def change_item(db: Session, player_id: str, item_id: str, delta: int,
+                kind: str, ref: str | None, now: datetime, cat: Catalog = CATALOG) -> int:
+    if item_id not in cat.items:
+        raise EconomyError("unknown_item", f"Неизвестный предмет: {item_id}")
+    row = db.execute(select(InventoryItem).where(
+        InventoryItem.player_id == player_id, InventoryItem.item_id == item_id)).scalar_one_or_none()
+    if row is None:
+        row = InventoryItem(player_id=player_id, item_id=item_id, quantity=0)
+        db.add(row)
+    if row.quantity + delta < 0:
+        raise EconomyError("not_enough_items", "Недостаточно предметов на складе", 409)
+    row.quantity += delta
+    db.add(Transaction(player_id=player_id, kind=kind, asset=item_id,
+                       delta=Decimal(delta), ref=ref, created_at=now))
+    return row.quantity
+
+
+# ---------- доход танков ----------
+
+def income_per_day(pt: PlayerTank, cat: Catalog = CATALOG) -> Decimal:
+    return cat.tanks[pt.tank_id].levels[pt.level].income_per_day
+
+
+def accrue_tank(db: Session, pt: PlayerTank, now: datetime, cat: Catalog = CATALOG) -> Decimal:
+    """Начисляет доход за время с last_accrual_at до now и сдвигает отметку.
+    Каждый промежуток времени оплачивается ровно один раз."""
+    if now <= pt.last_accrual_at:  # защита от скачков серверных часов назад
+        return Decimal(0)
+    micros = (now - pt.last_accrual_at) // timedelta(microseconds=1)
+    exact = (income_per_day(pt, cat) * Decimal(micros) / (SECONDS_PER_DAY * 1_000_000)
+             + Decimal(pt.accrual_remainder or 0))
+    amount = exact.quantize(Q, rounding=ROUND_DOWN)
+    pt.accrual_remainder = (exact - amount).quantize(Decimal("1E-18"), rounding=ROUND_DOWN)
+    pt.last_accrual_at = now
+    if amount > 0:
+        pt.total_earned = Decimal(pt.total_earned or 0) + amount
+        change_balance(db, pt.player_id, cat.tanks[pt.tank_id].income_currency,
+                       amount, "accrual", f"tank:{pt.id}", now, cat)
+    return amount
+
+
+def accrue_all(db: Session, player_id: str, now: datetime, cat: Catalog = CATALOG) -> Decimal:
+    total = Decimal(0)
+    for pt in db.execute(select(PlayerTank).where(PlayerTank.player_id == player_id)).scalars():
+        total += accrue_tank(db, pt, now, cat)
+    return total
+
+
+# ---------- улучшение ----------
+
+def upgrade_tank(db: Session, player_id: str, player_tank_id: int, now: datetime,
+                 cat: Catalog = CATALOG) -> PlayerTank:
+    pt = db.get(PlayerTank, player_tank_id)
+    if pt is None or pt.player_id != player_id:
+        raise EconomyError("tank_not_found", "Танк не найден", 404)
+    tdef = cat.tanks[pt.tank_id]
+    if pt.level >= tdef.max_level:
+        raise EconomyError("max_level", "Достигнут максимальный уровень", 409)
+
+    # Доход до улучшения начисляется по старой ставке
+    accrue_tank(db, pt, now, cat)
+
+    nxt = tdef.levels[pt.level + 1]
+    change_balance(db, player_id, nxt.cost_currency, -nxt.cost_amount,
+                   "upgrade", f"tank:{pt.id}:{pt.level}->{nxt.level}", now, cat)
+    db.add(UpgradeLog(player_id=player_id, player_tank_id=pt.id, tank_id=pt.tank_id,
+                      from_level=pt.level, to_level=nxt.level,
+                      cost_currency=nxt.cost_currency, cost_amount=nxt.cost_amount, created_at=now))
+    pt.level = nxt.level
+    return pt
+
+
+# ---------- использование предметов ----------
+
+def use_item(db: Session, player_id: str, item_id: str, now: datetime, cat: Catalog = CATALOG) -> dict:
+    item = cat.items.get(item_id)
+    if item is None:
+        raise EconomyError("unknown_item", "Неизвестный предмет", 404)
+    if not item.get("use"):
+        # ТЗ: не придумывать награды и шансы без согласования с заказчиком
+        raise EconomyError("use_not_configured",
+                           "Механика использования этого предмета ещё не утверждена", 409)
+    raise EconomyError("use_not_implemented", "Тип использования не поддерживается", 501)

@@ -1,0 +1,93 @@
+"""База данных: PostgreSQL в проде (DATABASE_URL), SQLite по умолчанию для разработки."""
+from __future__ import annotations
+
+import os
+from datetime import datetime
+
+from sqlalchemy import (
+    DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, create_engine,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./game.db")
+if DATABASE_URL.startswith("postgres://"):  # Railway/Heroku-формат
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+
+engine = create_engine(
+    DATABASE_URL,
+    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
+    pool_pre_ping=True,
+)
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+
+AMOUNT = Numeric(24, 8)  # точные дроби: 0.1 Лайна в сутки не теряются на округлении float
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Player(Base):
+    __tablename__ = "players"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Balance(Base):
+    __tablename__ = "balances"
+    __table_args__ = (UniqueConstraint("player_id", "currency"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    currency: Mapped[str] = mapped_column(String(32))
+    amount = mapped_column(AMOUNT, default=0)
+
+
+class InventoryItem(Base):
+    __tablename__ = "inventory"
+    __table_args__ = (UniqueConstraint("player_id", "item_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    item_id: Mapped[str] = mapped_column(String(64))
+    quantity: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class PlayerTank(Base):
+    __tablename__ = "player_tanks"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    tank_id: Mapped[str] = mapped_column(String(64))
+    level: Mapped[int] = mapped_column(Integer, default=1)
+    acquired_at: Mapped[datetime] = mapped_column(DateTime)
+    last_accrual_at: Mapped[datetime] = mapped_column(DateTime)
+    total_earned = mapped_column(AMOUNT, default=0)
+    # дробный остаток меньше 0.00000001, перенесённый на следующее начисление (ничего не теряется)
+    accrual_remainder = mapped_column(Numeric(30, 18), default=0)
+
+
+class UpgradeLog(Base):
+    __tablename__ = "upgrade_log"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    player_tank_id: Mapped[int] = mapped_column(ForeignKey("player_tanks.id"))
+    tank_id: Mapped[str] = mapped_column(String(64))
+    from_level: Mapped[int] = mapped_column(Integer)
+    to_level: Mapped[int] = mapped_column(Integer)
+    cost_currency: Mapped[str] = mapped_column(String(32))
+    cost_amount = mapped_column(AMOUNT)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Transaction(Base):
+    """Журнал всех движений валют и предметов — для аудита и разбора спорных случаев."""
+    __tablename__ = "transactions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))       # accrual | upgrade | grant | use
+    asset: Mapped[str] = mapped_column(String(64))      # id валюты или предмета
+    delta = mapped_column(AMOUNT)
+    ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+def init_db() -> None:
+    Base.metadata.create_all(engine)
