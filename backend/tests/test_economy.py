@@ -183,3 +183,11 @@ def test_api_smoke(tmp_path, monkeypatch):
         assert d["balances"]["pride"] == "7" and d["nickname_history"][0]["new"] == "Танкист 01"
         d = c.post("/api/admin/players/dev:u1/nickname", headers=boss, json={"nickname": "Новый"}).json()
         assert d["player"]["nickname"] == "Новый" and d["nickname_history"][0]["by"] == "admin:dev:boss"
+
+        # --- лидерборд ---
+        from app import leaderboard as lb
+        lb._cache.clear()
+        top = c.get("/api/leaderboard", headers=h).json()
+        assert top["top"][0]["nickname"] == "Новый" and top["top"][0]["me"] is True   # у u1 больше всех Лайнов
+        assert "id" not in top["top"][0]                                              # id игроков не раскрываются
+        assert top["me"]["rank"] == 1 and top["total"] >= 2

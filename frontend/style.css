@@ -242,7 +242,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   background: linear-gradient(180deg, #ffd76a, #c27a10); flex: 0 0 28px; }
 #nick-text { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nick-edit { color: var(--gold-1); opacity: .8; }
-.admin-btn { margin-left: auto; padding: 8px 12px; border-radius: 10px; font-weight: 800; font-size: 12px; letter-spacing: .08em;
+.top-btn { margin-left: auto; }
+.top-btn + .admin-btn { margin-left: 0; }
+.admin-btn { padding: 8px 12px; border-radius: 10px; font-weight: 800; font-size: 12px; letter-spacing: .08em;
   color: var(--gold-1); background: rgba(10,14,19,.85); box-shadow: inset 0 0 0 1px rgba(224,169,58,.7); }
 
 .inp { width: 100%; padding: 12px 14px; border-radius: 10px; border: 0; outline: 0; font: inherit; font-size: 16px; color: var(--text);
@@ -283,3 +285,17 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .bal-grid b { margin-left: auto; font-variant-numeric: tabular-nums; }
 .rename { display: flex; gap: 8px; }
 .rename .btn { flex: 0 0 auto; }
+
+/* ---------- лидерборд ---------- */
+.lrow { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; padding: 10px 12px; }
+.lrow .r { font-weight: 900; font-size: 15px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lrow .r.medal { font-size: 24px; }
+.lrow .n { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lrow .n.none { color: var(--muted); font-weight: 600; }
+.lrow .a { display: flex; align-items: center; gap: 6px; font-weight: 800; color: var(--gold-1); font-variant-numeric: tabular-nums; }
+.lrow .a .icon { width: 22px; height: 22px; }
+.lrow.me { box-shadow: inset 0 0 0 1.5px var(--blue), 0 6px 18px rgba(0,0,0,.55); }
+.lrow.p1 { background: linear-gradient(180deg, rgba(120,90,20,.55), rgba(16,21,27,.95)); }
+.lrow.p2 { background: linear-gradient(180deg, rgba(110,120,135,.35), rgba(16,21,27,.95)); }
+.lrow.p3 { background: linear-gradient(180deg, rgba(130,70,30,.4), rgba(16,21,27,.95)); }
+.top-me { padding: 8px 10px calc(12px + var(--safe-b)); border-top: 1px solid rgba(224,169,58,.35); background: rgba(8,11,15,.95); }

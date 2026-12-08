@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from . import economy as eco
 from .auth import Identity, current_identity, current_player_id, require_admin
 from . import profile as prof
+from .leaderboard import leaderboard as build_leaderboard
 from .bot import router as bot_router, setup_bot
 from .catalog import CATALOG
 from .db import Balance, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
@@ -145,6 +146,14 @@ def set_my_nickname(body: NicknameIn, ident: Identity = Depends(current_identity
     def act(db, now):
         return {"nickname": prof.set_nickname(db, ident.id, body.nickname, ident.id, now)}
     return run(ident.id, act, ident=ident)
+
+
+@app.get("/api/leaderboard")
+def leaderboard(currency: str = "line", ident: Identity = Depends(current_identity)):
+    if currency not in CATALOG.currencies:
+        raise HTTPException(404, "Неизвестная валюта")
+    with SessionLocal() as db:
+        return build_leaderboard(db, currency, ident.id, eco.utcnow())
 
 
 # ---------------- админка ----------------

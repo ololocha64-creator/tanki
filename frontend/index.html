@@ -14,6 +14,7 @@
 
   <div class="profile-row">
     <button id="btn-nick" class="nick-chip frame"><span class="nick-ava">?</span><span id="nick-text">…</span><span class="nick-edit">✎</span></button>
+    <button id="btn-top" class="admin-btn top-btn">🏆 ТОП</button>
     <button id="btn-admin" class="admin-btn hidden">⚙ АДМИН</button>
   </div>
 
@@ -56,6 +57,18 @@
   </div>
   <div id="admin-total" class="admin-total"></div>
   <div id="admin-list" class="admin-list"></div>
+</div>
+
+<!-- Лидерборд -->
+<div id="top" class="screen hidden">
+  <div class="screen-head">
+    <button class="back" data-close="top">‹</button>
+    <h2>ТОП ЛАЙН</h2>
+    <span></span>
+  </div>
+  <div id="top-sub" class="admin-total" style="padding-top:10px"></div>
+  <div id="top-list" class="admin-list"></div>
+  <div id="top-me" class="top-me hidden"></div>
 </div>
 
 <!-- Окно ника -->

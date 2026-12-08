@@ -364,6 +364,30 @@
     } catch (e) { toast(e.message, true); }
   }
 
+
+  // ---------- лидерборд ----------
+  function lrow(r) {
+    const medal = { 1: "🥇", 2: "🥈", 3: "🥉" }[r.rank];
+    const line = catalog.currencies.find((c) => c.id === "line");
+    return `<div class="lrow frame ${r.me ? "me" : ""} ${r.rank <= 3 ? "p" + r.rank : ""}">
+      <span class="r ${medal ? "medal" : ""}">${medal || r.rank}</span>
+      <span class="n ${r.has_nickname ? "" : "none"}">${esc(r.nickname)}${r.me ? " · вы" : ""}</span>
+      <span class="a">${fmt(r.amount, 2)} ${icon(line && line.image)}</span>
+    </div>`;
+  }
+  async function openTop() {
+    $("#top").classList.remove("hidden");
+    $("#top-list").innerHTML = `<div class="empty-msg">Загрузка…</div>`;
+    try {
+      const d = await api("/leaderboard?currency=line");
+      $("#top-sub").textContent = `Игроков в рейтинге: ${d.total} · с учётом накопленного дохода`;
+      $("#top-list").innerHTML = d.top.length ? d.top.map(lrow).join("") : `<div class="empty-msg">Пока пусто</div>`;
+      const inTop = d.top.some((r) => r.me);
+      $("#top-me").classList.toggle("hidden", !d.me || inTop);
+      if (d.me && !inTop) $("#top-me").innerHTML = lrow(d.me);
+    } catch (e) { toast(e.message, true); }
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -394,6 +418,7 @@
   $("#nick-input").addEventListener("keydown", (e) => { if (e.key === "Enter") saveNick(); });
   $("#nick-cancel").addEventListener("click", () => { if (!nickForced) $("#nick-modal").classList.add("hidden"); });
   $("#btn-admin").addEventListener("click", openAdmin);
+  $("#btn-top").addEventListener("click", openTop);
   $("#admin-me").addEventListener("click", () => openPlayer(state.profile.id));
   $("#admin-q").addEventListener("input", (e) => { clearTimeout(adminTimer); adminTimer = setTimeout(() => loadPlayers(e.target.value), 300); });
 
