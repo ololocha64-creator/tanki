@@ -10,8 +10,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./game.db")
-if DATABASE_URL.startswith("postgres://"):  # Railway/Heroku-формат
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+for _prefix in ("postgres://", "postgresql://"):  # Railway/Heroku-формат -> драйвер psycopg 3
+    if DATABASE_URL.startswith(_prefix):
+        DATABASE_URL = DATABASE_URL.replace(_prefix, "postgresql+psycopg://", 1)
 
 engine = create_engine(
     DATABASE_URL,

@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from . import economy as eco
 from .auth import current_player_id
@@ -88,13 +89,20 @@ def build_state(db, player_id: str, now) -> dict:
 
 def run(player_id: str, action=None) -> dict:
     """Одна транзакция: блокировка игрока -> начисление дохода -> действие -> состояние."""
-    now = eco.utcnow()
-    with SessionLocal() as db:
-        with db.begin():
-            eco.get_or_create_player(db, player_id, now)
-            eco.accrue_all(db, player_id, now)
-            extra = action(db, now) if action else None
-            state = build_state(db, player_id, now)
+    for attempt in range(2):
+        now = eco.utcnow()
+        try:
+            with SessionLocal() as db:
+                with db.begin():
+                    eco.get_or_create_player(db, player_id, now)
+                    eco.accrue_all(db, player_id, now)
+                    extra = action(db, now) if action else None
+                    state = build_state(db, player_id, now)
+            break
+        except IntegrityError:
+            # два первых запроса нового игрока одновременно: второй повторяем, игрок уже создан
+            if attempt:
+                raise
     if extra:
         state["result"] = extra
     return state

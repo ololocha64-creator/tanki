@@ -38,6 +38,7 @@ def get_or_create_player(db: Session, player_id: str, now: datetime, cat: Catalo
 
     player = Player(id=player_id, created_at=now)
     db.add(player)
+    db.flush()  # сначала игрок, потом его счета и танки (внешние ключи в PostgreSQL)
     for cid in cat.currencies:
         db.add(Balance(player_id=player_id, currency=cid, amount=Decimal(0)))
     for tid in cat.starter.get("tanks", []):
@@ -71,7 +72,7 @@ def change_balance(db: Session, player_id: str, currency: str, delta: Decimal,
     row = _balance_row(db, player_id, currency)
     new_amount = Decimal(row.amount) + delta
     if new_amount < 0:
-        need = (-delta).normalize()
+        need = format((-delta).normalize(), "f")
         raise EconomyError("insufficient_funds",
                            f"Недостаточно {cat.currencies[currency]['name']}: нужно {need}", 409)
     row.amount = new_amount
