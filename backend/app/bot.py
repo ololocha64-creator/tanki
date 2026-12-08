@@ -25,22 +25,39 @@ async def tg(method: str, payload: dict) -> dict:
         r = await c.post(f"https://api.telegram.org/bot{BOT_TOKEN}/{method}", json=payload)
         data = r.json()
         if not data.get("ok"):
-            log.warning("Telegram %s: %s", method, data)
+            print(f"Telegram {method} error: {data}", flush=True)
         return data
 
 
-async def setup_bot() -> None:
+async def setup_bot(base_url: str | None = None) -> dict:
+    global PUBLIC_URL
+    if base_url and not PUBLIC_URL:
+        PUBLIC_URL = base_url.rstrip("/")
     if not BOT_TOKEN:
-        log.info("BOT_TOKEN не задан — бот выключен")
-        return
+        log.warning("BOT_TOKEN не задан — бот выключен")
+        return {"error": "BOT_TOKEN не задан в Variables"}
     if not PUBLIC_URL:
-        log.warning("Нет публичного адреса (Generate Domain в Railway или PUBLIC_URL) — вебхук не установлен")
-        return
-    await tg("setWebhook", {"url": f"{PUBLIC_URL}/tg/webhook", "secret_token": WEBHOOK_SECRET,
-                            "allowed_updates": ["message"], "drop_pending_updates": False})
-    await tg("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "Играть",
-                                                   "web_app": {"url": PUBLIC_URL}}})
-    log.info("Бот подключён: %s", PUBLIC_URL)
+        log.warning("Нет публичного адреса — откройте /tg/setup в браузере")
+        return {"error": "нет публичного адреса"}
+    wh = await tg("setWebhook", {"url": f"{PUBLIC_URL}/tg/webhook", "secret_token": WEBHOOK_SECRET,
+                                 "allowed_updates": ["message"], "drop_pending_updates": True})
+    mb = await tg("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "Играть",
+                                                        "web_app": {"url": PUBLIC_URL}}})
+    print(f"Бот подключён: {PUBLIC_URL} setWebhook={wh} menu={mb}", flush=True)
+    return {"setWebhook": wh, "setChatMenuButton": mb}
+
+
+@router.get("/tg/setup")
+async def setup_endpoint(request: Request):
+    """Открыть в браузере: подключает бота к этому адресу и показывает диагностику."""
+    base = f"https://{request.headers.get('x-forwarded-host') or request.url.hostname}"
+    result = await setup_bot(base)
+    if BOT_TOKEN:
+        me = await tg("getMe", {})
+        info = await tg("getWebhookInfo", {})
+        result.update({"bot": (me.get("result") or {}).get("username"), "webhook_info": info.get("result"),
+                       "game_url": PUBLIC_URL})
+    return result
 
 
 @router.post("/tg/webhook")
