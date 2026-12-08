@@ -299,3 +299,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .lrow.p2 { background: linear-gradient(180deg, rgba(110,120,135,.35), rgba(16,21,27,.95)); }
 .lrow.p3 { background: linear-gradient(180deg, rgba(130,70,30,.4), rgba(16,21,27,.95)); }
 .top-me { padding: 8px 10px calc(12px + var(--safe-b)); border-top: 1px solid rgba(224,169,58,.35); background: rgba(8,11,15,.95); }
+
+/* ---------- покупка / крафт ---------- */
+.qty { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+.qty .chip { min-width: 44px; font-size: 18px; padding: 6px 10px; }
+.qty #qty-n { min-width: 40px; text-align: center; font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.progress { height: 8px; border-radius: 4px; background: #222a33; overflow: hidden; margin: 4px 0 12px; }
+.progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold-2), var(--gold-1)); box-shadow: 0 0 8px rgba(255,210,110,.6); transition: width .3s; }
+.link-row { width: 100%; text-align: left; color: var(--gold-1); }
+.card .price { position: absolute; top: 6px; left: 6px; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 6px;
+  background: linear-gradient(180deg, #ffd76a, #d9901a); color: #2a1700; }

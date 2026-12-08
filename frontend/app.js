@@ -172,30 +172,91 @@
     $("#storage-grid").innerHTML = shown.length ? shown.map((it, k) => {
       const q = state.inventory[it.id] || 0;
       return `<div class="card frame ${q ? "" : "empty"}" data-item="${it.id}" style="animation-delay:${k * 30}ms">
-          ${icon(it.image)}<div class="t">${esc(it.name)}</div><span class="q">×${q}</span></div>`;
+          ${icon(it.image)}<div class="t">${esc(it.name)}</div><span class="q">×${q}</span>
+          ${it.price ? `<span class="price">${fmt(it.price.amount)} ${esc(curName(it.price.currency))}</span>` : ""}</div>`;
     }).join("") : `<div class="empty-msg">Здесь пока пусто</div>`;
   }
 
-  function openItem(id) {
+  let buyQty = 1, currentItem = null;
+  function openItem(id, keepQty) {
+    currentItem = id;
     const it = catalog.items.find((i) => i.id === id);
     const q = state.inventory[id] || 0;
     const cat = catalog.item_categories.find((c) => c.id === it.category);
+    if (!keepQty) buyQty = 1;
+    let actions = "";
+
+    // покупка
+    if (it.price) {
+      const cur = it.price.currency, unit = Number(it.price.amount), total = unit * buyQty;
+      const can = Number(state.balances[cur] || 0) >= total;
+      actions += `
+        <div class="subtitle">КУПИТЬ</div>
+        <div class="kv"><span>Цена</span><b>${fmt(unit)} ${esc(curName(cur))} / шт.</b></div>
+        <div class="qty">
+          <button class="chip" data-qty="-1">−</button><span id="qty-n">${buyQty}</span><button class="chip" data-qty="1">+</button>
+          <button class="chip" data-qty="5">+5</button>
+        </div>
+        <button class="btn block" data-buy="${id}" ${can ? "" : "disabled"}>КУПИТЬ ×${buyQty} · ${fmt(total)} ${esc(curName(cur))}</button>
+        ${can ? "" : `<p class="btn-note" style="text-align:center">Не хватает ${esc(curName(cur))}: на балансе ${fmt(state.balances[cur] || 0)}</p>`}`;
+    }
+
+    // крафт
+    if (it.use && it.use.type === "craft") {
+      const res = catalog.items.find((i) => i.id === it.use.result);
+      const need = it.use.cost, ok = q >= need;
+      const pct = Math.min(100, Math.round((q / need) * 100));
+      actions += `
+        <div class="subtitle">СОБРАТЬ</div>
+        <div class="kv"><span>${esc(res.name)}</span><b>${Math.min(q, need)} / ${need}</b></div>
+        <div class="progress"><i style="width:${pct}%"></i></div>
+        <button class="btn block" data-use="${id}" ${ok ? "" : "disabled"}>СОБРАТЬ ${esc(res.name.toUpperCase())}</button>`;
+    } else if (!it.price && !catalog.items.some((i) => i.use && i.use.type === "craft" && i.use.result === id)) {
+      actions += `<div style="height:14px"></div>
+        <button class="btn block" disabled>ИСПОЛЬЗОВАТЬ</button>
+        <p class="btn-note" style="text-align:center">Механика использования ожидает утверждения</p>`;
+    }
+
+    // откуда берётся (для контейнеров из крафта)
+    const src = catalog.items.find((i) => i.use && i.use.type === "craft" && i.use.result === id);
+    if (src) actions += `<div class="subtitle">КАК ПОЛУЧИТЬ</div>
+        <button class="kv link-row" data-item="${src.id}"><span>Собрать из ${src.use.cost} × ${esc(src.name)}</span><b>›</b></button>
+        <div style="height:10px"></div><button class="btn block" disabled>ОТКРЫТЬ</button>
+        <p class="btn-note" style="text-align:center">Содержимое контейнера ожидает утверждения</p>`;
+
     openSheet(`
       ${icon(it.image, "hero")}
       <h3>${esc(it.name)}</h3>
       <p>${esc(it.description || "")}</p>
       <div class="kv"><span>Категория</span><b>${esc(cat.name)}</b></div>
       <div class="kv"><span>На складе</span><b>${q}</b></div>
-      <div style="height:14px"></div>
-      <button class="btn block" data-use="${id}" ${q > 0 && it.use ? "" : "disabled"}>ИСПОЛЬЗОВАТЬ</button>
-      ${it.use ? "" : `<p class="btn-note" style="text-align:center">Механика использования ожидает утверждения</p>`}`);
+      ${actions}`);
+  }
+
+  async function buyItem(id) {
+    const it = catalog.items.find((i) => i.id === id);
+    try {
+      state = await api(`/items/${id}/buy`, { method: "POST", body: JSON.stringify({ qty: buyQty }) });
+      syncedAt = Date.now();
+      renderAll();
+      bumpCurrency(it.price.currency);
+      toast(`Куплено: ${it.name} ×${state.result.qty} за ${fmt(state.result.cost_amount)} ${curName(state.result.cost_currency)}`);
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      openItem(id);
+    } catch (e) { toast(e.message, true); }
   }
 
   async function useItem(id) {
     try {
       state = await api(`/items/${id}/use`, { method: "POST" });
       syncedAt = Date.now();
-      renderAll(); closeSheet(); toast("Готово");
+      renderAll();
+      const r = state.result || {};
+      if (r.crafted) {
+        toast(`Собран: ${r.name}!`);
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+        openItem(r.crafted);
+      } else { closeSheet(); toast("Готово"); }
     } catch (e) { toast(e.message, true); }
   }
 
@@ -392,6 +453,10 @@
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
     if (up) { e.stopPropagation(); return upgrade(Number(up.dataset.upgrade), up); }
+    const qb = e.target.closest("[data-qty]");
+    if (qb) { buyQty = Math.max(1, Math.min(100, buyQty + Number(qb.dataset.qty))); return openItem(currentItem, true); }
+    const buy = e.target.closest("[data-buy]");
+    if (buy) return buyItem(buy.dataset.buy);
     const use = e.target.closest("[data-use]");
     if (use) return useItem(use.dataset.use);
     const tank = e.target.closest("[data-tank]");

@@ -137,6 +137,15 @@ def use(item_id: str, ident: Identity = Depends(current_identity)):
     return run(ident.id, lambda db, now: eco.use_item(db, ident.id, item_id, now), ident=ident)
 
 
+class BuyIn(BaseModel):
+    qty: int = 1
+
+
+@app.post("/api/items/{item_id}/buy")
+def buy(item_id: str, body: BuyIn, ident: Identity = Depends(current_identity)):
+    return run(ident.id, lambda db, now: eco.buy_item(db, ident.id, item_id, body.qty, now), ident=ident)
+
+
 class NicknameIn(BaseModel):
     nickname: str
 

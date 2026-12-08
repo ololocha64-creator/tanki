@@ -55,7 +55,15 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
     for it in raw["items"]:
         if it["category"] not in cat.categories:
             raise ValueError(f"Предмет {it['id']}: неизвестная категория {it['category']}")
+        price = it.get("price")
+        if price and (price["currency"] not in cat.currencies or Decimal(price["amount"]) <= 0):
+            raise ValueError(f"Предмет {it['id']}: неверная цена")
         cat.items[it["id"]] = it
+    for it in cat.items.values():
+        use = it.get("use")
+        if use and use.get("type") == "craft":
+            if use.get("result") not in cat.items or int(use.get("cost", 0)) < 1 or int(use.get("result_qty", 1)) < 1:
+                raise ValueError(f"Предмет {it['id']}: неверный рецепт крафта")
 
     for t in raw["tanks"]:
         if t["income_currency"] not in cat.currencies:

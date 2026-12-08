@@ -155,12 +155,45 @@ def upgrade_tank(db: Session, player_id: str, player_tank_id: int, now: datetime
 
 # ---------- использование предметов ----------
 
+def buy_item(db: Session, player_id: str, item_id: str, qty: int, now: datetime, cat: Catalog = CATALOG) -> dict:
+    item = cat.items.get(item_id)
+    if item is None:
+        raise EconomyError("unknown_item", "Неизвестный предмет", 404)
+    price = item.get("price")
+    if not price:
+        raise EconomyError("not_for_sale", "Этот предмет не продаётся", 409)
+    if not 1 <= qty <= 100:
+        raise EconomyError("bad_qty", "Можно купить от 1 до 100 штук за раз")
+    total = Decimal(price["amount"]) * qty
+    change_balance(db, player_id, price["currency"], -total, "buy", f"{item_id}x{qty}", now, cat)
+    change_item(db, player_id, item_id, qty, "buy", f"{item_id}x{qty}", now, cat)
+    return {"bought": item_id, "qty": qty, "cost_currency": price["currency"],
+            "cost_amount": format(total.normalize(), "f")}
+
+
 def use_item(db: Session, player_id: str, item_id: str, now: datetime, cat: Catalog = CATALOG) -> dict:
     item = cat.items.get(item_id)
     if item is None:
         raise EconomyError("unknown_item", "Неизвестный предмет", 404)
-    if not item.get("use"):
+    use = item.get("use")
+    if not use:
         # ТЗ: не придумывать награды и шансы без согласования с заказчиком
         raise EconomyError("use_not_configured",
                            "Механика использования этого предмета ещё не утверждена", 409)
+    if use.get("type") == "craft":
+        cost, result, rq = int(use["cost"]), use["result"], int(use.get("result_qty", 1))
+        have = _item_qty(db, player_id, item_id)
+        if have < cost:
+            raise EconomyError("not_enough_items",
+                               f"Нужно {cost} шт., на складе {have}", 409)
+        ref = f"craft:{item_id}x{cost}->{result}x{rq}"
+        change_item(db, player_id, item_id, -cost, "craft", ref, now, cat)
+        change_item(db, player_id, result, rq, "craft", ref, now, cat)
+        return {"crafted": result, "qty": rq, "spent": cost, "name": cat.items[result]["name"]}
     raise EconomyError("use_not_implemented", "Тип использования не поддерживается", 501)
+
+
+def _item_qty(db: Session, player_id: str, item_id: str) -> int:
+    row = db.execute(select(InventoryItem).where(
+        InventoryItem.player_id == player_id, InventoryItem.item_id == item_id)).scalar_one_or_none()
+    return row.quantity if row else 0

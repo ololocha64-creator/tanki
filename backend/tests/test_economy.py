@@ -115,10 +115,30 @@ def test_basic_tanks_not_upgradable(db):
 
 
 def test_certificate_use_not_invented(db):
-    eco.change_item(db, PID, "cert_pride", 1, "grant", "test", T0)
+    eco.change_item(db, PID, "cert_hawk", 1, "grant", "test", T0)
     with pytest.raises(eco.EconomyError) as e:
-        eco.use_item(db, PID, "cert_pride", T0)
+        eco.use_item(db, PID, "cert_hawk", T0)
     assert e.value.code == "use_not_configured"
+
+
+def test_buy_pride_certificates_and_craft_container(db):
+    eco.change_balance(db, PID, "line", Decimal(55), "grant", "test", T0)
+    eco.buy_item(db, PID, "cert_pride", 4, T0)                 # 4 × 10 = 40
+    assert bal(db) == Decimal(15)
+    with pytest.raises(eco.EconomyError) as e:
+        eco.use_item(db, PID, "cert_pride", T0)                # нужно 5, есть 4
+    assert e.value.code == "not_enough_items"
+    with pytest.raises(eco.EconomyError) as e:
+        eco.buy_item(db, PID, "cert_pride", 2, T0)             # 20 > 15
+    assert e.value.code == "insufficient_funds"
+    eco.buy_item(db, PID, "cert_pride", 1, T0)
+    assert bal(db) == Decimal(5)
+    r = eco.use_item(db, PID, "cert_pride", T0)
+    assert r["crafted"] == "container_pride"
+    assert eco._item_qty(db, PID, "cert_pride") == 0 and eco._item_qty(db, PID, "container_pride") == 1
+    with pytest.raises(eco.EconomyError) as e:
+        eco.buy_item(db, PID, "cert_hawk", 1, T0)               # не продаётся
+    assert e.value.code == "not_for_sale"
 
 
 def test_all_certificates_in_catalog():

@@ -1,4 +1,5 @@
 {
+  "_shop_comment": "price — предмет можно купить; use.type=craft — из cost штук собирается result.",
   "_comment": "Каталог игры. Новые валюты, танки и предметы добавляются здесь, без изменений кода. image: null -> белая звезда-заглушка. Чтобы подставить оригинал, положите файл в frontend/assets/ и впишите путь, например \"assets/line.png\".",
 
   "currencies": [
@@ -25,12 +26,14 @@
     { "id": "cert_tier_9",   "category": "certificates", "name": "Сертификат IX уровня",   "image": "assets/cert_tier_9.webp", "description": "Описание ожидает согласования с заказчиком.", "use": null },
     { "id": "cert_tier_10",  "category": "certificates", "name": "Сертификат X уровня",    "image": "assets/cert_tier_10.webp", "description": "Описание ожидает согласования с заказчиком.", "use": null },
     { "id": "cert_opxuge9l", "category": "certificates", "name": "Сертификат OPXUGE9L",    "image": "assets/cert_opxuge9l.webp", "description": "Предназначен для получения специального контейнера.", "use": null },
-    { "id": "cert_pride",    "category": "certificates", "name": "Сертификат «Прайд»",     "image": "assets/cert_pride.webp", "description": "Предназначен для получения специального контейнера.", "use": null },
+    { "id": "cert_pride",    "category": "certificates", "name": "Сертификат «Прайд»",     "image": "assets/cert_pride.webp", "description": "Соберите 5 сертификатов, чтобы получить контейнер «Прайд».",
+      "price": { "currency": "line", "amount": "10" },
+      "use": { "type": "craft", "cost": 5, "result": "container_pride", "result_qty": 1 } },
     { "id": "cert_hawk",     "category": "certificates", "name": "Сертификат «Ястреб»",    "image": "assets/cert_hawk.webp", "description": "Предназначен для получения специального контейнера.", "use": null },
     { "id": "cert_jikis",    "category": "certificates", "name": "Сертификат JIKIS",       "image": "assets/cert_jikis.webp", "description": "Предназначен для получения специального контейнера.", "use": null },
 
     { "id": "container_opxuge9l", "category": "containers", "name": "Контейнер OPXUGE9L",  "image": "assets/container_opxuge9l.webp", "description": "Содержимое и шансы ожидают согласования с заказчиком.", "use": null },
-    { "id": "container_pride",    "category": "containers", "name": "Контейнер «Прайд»",   "image": "assets/container_pride.webp",    "description": "Содержимое и шансы ожидают согласования с заказчиком.", "use": null },
+    { "id": "container_pride",    "category": "containers", "name": "Контейнер «Прайд»",   "image": "assets/container_pride.webp",    "description": "Собирается из 5 сертификатов «Прайд». Содержимое и шансы ожидают согласования с заказчиком.", "use": null },
     { "id": "container_hawk",     "category": "containers", "name": "Контейнер «Ястреб»",  "image": "assets/container_hawk.webp",     "description": "Содержимое и шансы ожидают согласования с заказчиком.", "use": null },
     { "id": "container_jikis",    "category": "containers", "name": "Контейнер JIKIS",     "image": "assets/container_jikis.webp",    "description": "Содержимое и шансы ожидают согласования с заказчиком.", "use": null }
   ],
@@ -40,7 +43,7 @@
       "levels": [ { "level": 1, "income_per_day": "0.1" } ] },
     { "id": "tank_2", "name": "BAHAH", "image": "assets/tank_bahah.webp", "income_currency": "line",
       "levels": [ { "level": 1, "income_per_day": "0.1" } ] },
-    { "id": "tank_3", "name": "JIUCUX", "image": "assets/tank_jiucux.webp", "income_currency": "line",
+    { "id": "tank_3", "name": "JIUCUY", "image": "assets/tank_jiucux.webp", "income_currency": "line",
       "levels": [ { "level": 1, "income_per_day": "0.1" } ] },
     { "id": "tank_4", "name": "JIKIS", "image": "assets/tank_jikis.webp", "income_currency": "line",
       "levels": [
