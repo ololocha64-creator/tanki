@@ -227,7 +227,7 @@ def open_container(db: Session, player_id: str, item_id: str, now: datetime,
         c = cat.currencies[d["currency"]]
         reward = {"kind": "currency", "id": d["currency"], "amount": format(amount.normalize(), "f"),
                   "name": c["name"], "image": c.get("image")}
-    return {"opened": item_id, "drop_index": idx, "chance": d["chance"], "reward": reward,
+    return {"opened": item_id, "drop_index": idx, "reward": reward,
             "left": _item_qty(db, player_id, item_id)}
 
 

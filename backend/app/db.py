@@ -5,7 +5,8 @@ import os
 from datetime import datetime
 
 from sqlalchemy import (
-    DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, create_engine, inspect, text,
+    BigInteger, Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, create_engine,
+    inspect, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -104,6 +105,37 @@ class Transaction(Base):
     delta = mapped_column(AMOUNT)
     ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class BotSubscriber(Base):
+    """Кто нажал /start у бота — им уходят уведомления о стримах."""
+    __tablename__ = "bot_subscribers"
+    chat_id = mapped_column(BigInteger, primary_key=True)
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    first_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)   # False — пользователь заблокировал бота
+
+
+class StreamState(Base):
+    __tablename__ = "stream_state"
+    stream_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    live: Mapped[bool] = mapped_column(Boolean, default=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class Broadcast(Base):
+    __tablename__ = "broadcasts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    stream_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    text = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    status: Mapped[str] = mapped_column(String(16), default="sending")   # sending | done
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    sent: Mapped[int] = mapped_column(Integer, default=0)
+    failed: Mapped[int] = mapped_column(Integer, default=0)
 
 
 def init_db() -> None:

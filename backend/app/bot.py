@@ -40,7 +40,7 @@ async def setup_bot(base_url: str | None = None) -> dict:
         log.warning("Нет публичного адреса — откройте /tg/setup в браузере")
         return {"error": "нет публичного адреса"}
     wh = await tg("setWebhook", {"url": f"{PUBLIC_URL}/tg/webhook", "secret_token": WEBHOOK_SECRET,
-                                 "allowed_updates": ["message"], "drop_pending_updates": True})
+                                 "allowed_updates": ["message", "my_chat_member"], "drop_pending_updates": True})
     mb = await tg("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "Играть",
                                                         "web_app": {"url": PUBLIC_URL}}})
     print(f"Бот подключён: {PUBLIC_URL} setWebhook={wh} menu={mb}", flush=True)
@@ -65,9 +65,20 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str | None 
     if not BOT_TOKEN or x_telegram_bot_api_secret_token != WEBHOOK_SECRET:
         raise HTTPException(403)
     update = await request.json()
+    from .streams import subscribe   # локальный импорт: избегаем циклической зависимости
+    mcm = update.get("my_chat_member")
+    if mcm and (mcm.get("chat") or {}).get("type") == "private":
+        u = mcm.get("from") or {}
+        status = (mcm.get("new_chat_member") or {}).get("status")
+        subscribe(mcm["chat"]["id"], u.get("username"), u.get("first_name"), active=status not in ("kicked", "left"))
+        return {"ok": True}
     msg = update.get("message") or {}
     text = (msg.get("text") or "").strip()
-    chat_id = (msg.get("chat") or {}).get("id")
+    chat = msg.get("chat") or {}
+    chat_id = chat.get("id")
+    if chat_id and chat.get("type") == "private":
+        u = msg.get("from") or {}
+        subscribe(chat_id, u.get("username"), u.get("first_name"))
     if chat_id and text.startswith(("/start", "/play")):
         await tg("sendMessage", {
             "chat_id": chat_id, "text": WELCOME_TEXT,

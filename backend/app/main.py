@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from . import economy as eco
@@ -17,8 +17,9 @@ from .auth import Identity, current_identity, current_player_id, require_admin
 from . import profile as prof
 from .leaderboard import leaderboard as build_leaderboard
 from .bot import router as bot_router, setup_bot
+from .streams import router as streams_router
 from .catalog import CATALOG
-from .db import Balance, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
+from .db import Balance, Broadcast, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
 
 FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", Path(__file__).resolve().parents[2] / "frontend"))
 
@@ -26,6 +27,8 @@ FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", Path(__file__).resolve().parents[2
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    with SessionLocal() as db, db.begin():   # рассылка, прерванная перезапуском, не должна блокировать новые
+        db.execute(update(Broadcast).where(Broadcast.status == "sending").values(status="interrupted"))
     try:
         await setup_bot()
     except Exception as e:  # бот не должен ронять игру
@@ -37,6 +40,7 @@ app = FastAPI(title="Tank Economy", lifespan=lifespan)
 
 
 app.include_router(bot_router)
+app.include_router(streams_router)
 
 
 @app.exception_handler(eco.EconomyError)

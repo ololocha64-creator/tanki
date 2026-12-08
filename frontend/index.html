@@ -14,8 +14,9 @@
 
   <div class="profile-row">
     <button id="btn-nick" class="nick-chip frame"><span class="nick-ava">?</span><span id="nick-text">…</span><span class="nick-edit">✎</span></button>
-    <button id="btn-top" class="admin-btn top-btn">🏆 ТОП</button>
-    <button id="btn-admin" class="admin-btn hidden">⚙ АДМИН</button>
+    <button id="btn-top" class="icon-btn top-btn"><b>🏆</b><span>ТОП</span></button>
+    <button id="btn-streams" class="icon-btn"><b>📺</b><span>СТРИМЫ</span></button>
+    <button id="btn-admin" class="icon-btn hidden"><b>⚙</b><span>АДМИН</span></button>
   </div>
 
   <main class="hangar">
@@ -55,6 +56,8 @@
     <input id="admin-q" class="inp" type="search" placeholder="Поиск: ник, @username, ID" autocomplete="off">
     <button id="admin-me" class="btn">Я</button>
   </div>
+  <div id="admin-streams" class="admin-streams"></div>
+  <div class="subtitle" style="padding:0 14px">ИГРОКИ</div>
   <div id="admin-total" class="admin-total"></div>
   <div id="admin-list" class="admin-list"></div>
 </div>
@@ -69,6 +72,17 @@
   <div id="top-sub" class="admin-total" style="padding-top:10px"></div>
   <div id="top-list" class="admin-list"></div>
   <div id="top-me" class="top-me hidden"></div>
+</div>
+
+<!-- Стримы -->
+<div id="streams" class="screen hidden">
+  <div class="screen-head">
+    <button class="back" data-close="streams">‹</button>
+    <h2>СТРИМЫ</h2>
+    <span></span>
+  </div>
+  <div id="streams-note" class="admin-total" style="padding-top:12px"></div>
+  <div id="streams-list" class="admin-list"></div>
 </div>
 
 <!-- Открытие контейнера -->

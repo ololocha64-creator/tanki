@@ -217,7 +217,7 @@
         <button class="btn block" data-open="${id}" ${q > 0 ? "" : "disabled"}>ОТКРЫТЬ${q > 1 ? ` (${q})` : ""}</button>
         <div class="subtitle">СОДЕРЖИМОЕ</div>
         <div class="drops">${it.use.drops.map((d) => { const x = dropInfo(d); return `
-          <div class="drop" style="--rc:${rarity(d.chance)}">${icon(x.image)}<div class="dn">${esc(x.label)}</div><div class="dc">${fmt(d.chance, 2)}%</div></div>`; }).join("")}</div>`;
+          <div class="drop" style="--rc:${rarity(d.rarity)}">${icon(x.image)}<div class="dn">${esc(x.label)}</div></div>`; }).join("")}</div>`;
     } else if (!it.price) {
       actions += `<div style="height:14px"></div>
         <button class="btn block" disabled>ИСПОЛЬЗОВАТЬ</button>
@@ -334,6 +334,7 @@
   let adminTimer = null, adminPlayer = null;
   function openAdmin() {
     $("#admin").classList.remove("hidden");
+    loadAdminStreams();
     loadPlayers($("#admin-q").value);
   }
 
@@ -355,7 +356,8 @@
   function assetOptions(selected) {
     const opt = (id, name) => `<option value="${esc(id)}" ${id === selected ? "selected" : ""}>${esc(name)}</option>`;
     let html = `<optgroup label="Валюты">${catalog.currencies.map((c) => opt(c.id, c.name)).join("")}</optgroup>`;
-    for (const cat of catalog.item_categories) {
+    const cats = [...catalog.item_categories].sort((a, b) => (b.id === "containers") - (a.id === "containers"));
+    for (const cat of cats) {
       const items = catalog.items.filter((i) => i.category === cat.id);
       if (items.length) html += `<optgroup label="${esc(cat.name)}">${items.map((i) => opt(i.id, i.name)).join("")}</optgroup>`;
     }
@@ -380,6 +382,8 @@
         <div class="subtitle">НАЧИСЛИТЬ / СПИСАТЬ</div>
         <div class="grant">
           <select id="g-asset" class="inp">${assetOptions(keepAsset || "line")}</select>
+          <div class="chips">${catalog.items.filter((i) => i.category === "containers").map((i) =>
+            `<button class="chip pick" data-pick="${i.id}">📦 ${esc(i.name.replace("Контейнер ", ""))}</button>`).join("")}</div>
           <input id="g-amount" class="inp" inputmode="decimal" placeholder="Количество" value="">
           <div class="chips">${[1, 10, 50, 100, 1000].map((n) => `<button class="chip" data-amt="${n}">+${n}</button>`).join("")}</div>
           <div class="two">
@@ -456,15 +460,9 @@
 
 
   // ---------- контейнеры: содержимое и рулетка как в CS2 ----------
-  function rarity(ch) {
-    ch = Number(ch);
-    if (ch <= 1) return "#e4ae39";   // золото
-    if (ch <= 5) return "#eb4b4b";   // красный
-    if (ch <= 10) return "#d32ce6";  // розовый
-    if (ch <= 20) return "#8847ff";  // фиолетовый
-    if (ch <= 30) return "#4b69ff";  // синий
-    return "#5e98d9";                // голубой
-  }
+  const RARITY = { common: "#5e98d9", blue: "#4b69ff", purple: "#8847ff", pink: "#d32ce6", red: "#eb4b4b", gold: "#e4ae39" };
+  const RARITY_W = { common: 40, blue: 25, purple: 18, pink: 9, red: 5, gold: 1.5 };   // только для «декоративных» тайлов ленты
+  const rarity = (r) => RARITY[r] || RARITY.common;
   function dropInfo(d, amount) {
     if (d.item) {
       const it = catalog.items.find((i) => i.id === d.item);
@@ -475,13 +473,14 @@
     return { image: c.image, label: `${amt ? fmt(amt) : `${d.min}–${d.max}`} ${c.name}` };
   }
   function pickWeighted(drops) {
-    let x = Math.random() * 100;
-    for (const d of drops) { if ((x -= Number(d.chance)) < 0) return d; }
+    const w = drops.map((d) => RARITY_W[d.rarity] || 10);
+    let x = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < drops.length; i++) { if ((x -= w[i]) < 0) return drops[i]; }
     return drops[drops.length - 1];
   }
   function tileHtml(d, amount, win) {
     const x = dropInfo(d, amount);
-    return `<div class="ctile ${win ? "is-win" : ""}" style="--rc:${rarity(d.chance)}">${icon(x.image)}<div class="cn">${esc(x.label)}</div></div>`;
+    return `<div class="ctile ${win ? "is-win" : ""}" style="--rc:${rarity(d.rarity)}">${icon(x.image)}<div class="cn">${esc(x.label)}</div></div>`;
   }
 
   let caseBusy = false, caseFinish = null;
@@ -527,10 +526,10 @@
       if (r.reward.kind === "currency") bumpCurrency(r.reward.id);
       if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
       const x = dropInfo(win, r.reward.amount);
-      $("#case-result").style.setProperty("--rc", rarity(win.chance));
+      $("#case-result").style.setProperty("--rc", rarity(win.rarity));
       $("#case-result").innerHTML = `
         <div class="big">+${esc(x.label)}</div>
-        <div class="sub">Шанс ${fmt(win.chance, 2)}% · осталось контейнеров: ${r.left}</div>
+        <div class="sub">Осталось контейнеров: ${r.left}</div>
         <div class="two">
           <button class="btn" id="case-close">ЗАБРАТЬ</button>
           <button class="btn" id="case-again" ${r.left > 0 ? "" : "disabled"}>ОТКРЫТЬ ЕЩЁ</button>
@@ -547,6 +546,77 @@
       raf = requestAnimationFrame(tick);
     }));
     strip.addEventListener("transitionend", caseFinish, { once: true });
+  }
+
+
+  // ---------- стримы ----------
+  function openUrl(url) {
+    if (tg && tg.openLink) tg.openLink(url, { try_instant_view: false }); else window.open(url, "_blank");
+  }
+  function streamCard(st) {
+    return `<div class="stream frame ${st.live ? "live" : ""}">
+      ${icon(st.image, "s-pic")}
+      <div class="s-body">
+        <div class="s-name">${esc(st.name)} ${st.live ? `<span class="live-badge">● В ЭФИРЕ</span>` : ""}</div>
+        <div class="btn-note">${esc(st.platform)} · ${esc(st.handle || "")}</div>
+        <button class="btn" data-url="${esc(st.url)}">${st.live ? "📺 СМОТРЕТЬ СТРИМ" : "ОТКРЫТЬ КАНАЛ"}</button>
+      </div></div>`;
+  }
+  async function openStreams() {
+    $("#streams").classList.remove("hidden");
+    try {
+      const d = await api("/streams");
+      const live = d.streams.some((x) => x.live);
+      $("#streams-note").textContent = live ? "Идёт стрим! Смотри, делай актив и получай призы в игре 🎁"
+        : "Когда начнётся стрим, бот пришлёт уведомление.";
+      $("#streams-list").innerHTML = d.streams.map(streamCard).join("");
+      $("#btn-streams").classList.toggle("is-live", live);
+    } catch (e) { toast(e.message, true); }
+  }
+  async function checkLive() {
+    try { const d = await api("/streams"); $("#btn-streams").classList.toggle("is-live", d.streams.some((x) => x.live)); } catch (_) {}
+  }
+
+  const ask = (text) => new Promise((res) => {
+    if (tg && tg.showConfirm && tg.initData) tg.showConfirm(text, (ok) => res(!!ok)); else res(window.confirm(text));
+  });
+
+  // админ: управление стримом и рассылкой
+  let streamPoll = null;
+  async function loadAdminStreams() {
+    try { renderAdminStreams(await api("/admin/streams")); } catch (e) { toast(e.message, true); }
+  }
+  function renderAdminStreams(d) {
+    clearTimeout(streamPoll);
+    $("#admin-streams").innerHTML = d.streams.map((st) => {
+      const b = st.last_broadcast;
+      const prog = b ? `Рассылка ${b.status === "sending" ? "идёт" : b.status === "done" ? "завершена" : "прервана"}: отправлено ${b.sent} из ${b.total}${b.failed ? `, не доставлено ${b.failed}` : ""}` : "Рассылок ещё не было";
+      if (b && b.status === "sending") streamPoll = setTimeout(loadAdminStreams, 2000);
+      return `<div class="adm-stream frame">
+        <div class="s-name">📺 ${esc(st.name)} ${st.live ? `<span class="live-badge">● В ЭФИРЕ</span>` : `<span class="btn-note">не в эфире</span>`}</div>
+        <textarea id="live-text-${st.id}" class="inp" rows="3">${esc(st.live_message)}</textarea>
+        <label class="chk"><input type="checkbox" id="live-notify-${st.id}" checked> Разослать в бота (получателей: ${d.recipients})</label>
+        <div class="two">
+          <button class="btn red" data-live="${st.id}">🔴 СТРИМ НАЧАЛСЯ</button>
+          <button class="btn" data-end="${st.id}" ${st.live ? "" : "disabled"}>⏹ ЗАВЕРШИТЬ</button>
+        </div>
+        <div class="btn-note">${prog}${d.bot_enabled ? "" : " · BOT_TOKEN не задан"}</div>
+      </div>`;
+    }).join("");
+  }
+  async function streamLive(id) {
+    const notify = $(`#live-notify-${id}`).checked;
+    if (notify && !(await ask("Отправить уведомление о стриме всем игрокам?"))) return;
+    try {
+      renderAdminStreams(await api(`/admin/streams/${id}/live`, { method: "POST",
+        body: JSON.stringify({ text: $(`#live-text-${id}`).value, notify }) }));
+      toast(notify ? "Стрим запущен, рассылка началась" : "Стрим отмечен как идущий");
+      checkLive();
+    } catch (e) { toast(e.message, true); }
+  }
+  async function streamEnd(id) {
+    try { renderAdminStreams(await api(`/admin/streams/${id}/end`, { method: "POST" })); toast("Стрим завершён"); checkLive(); }
+    catch (e) { toast(e.message, true); }
   }
 
   // ---------- события ----------
@@ -570,6 +640,14 @@
     if (e.target.closest("[data-sheet-close]")) return closeSheet();
     const pl = e.target.closest("[data-player]");
     if (pl) return openPlayer(pl.dataset.player);
+    const u = e.target.closest("[data-url]");
+    if (u) return openUrl(u.dataset.url);
+    const lv = e.target.closest("[data-live]");
+    if (lv) return streamLive(lv.dataset.live);
+    const en = e.target.closest("[data-end]");
+    if (en) return streamEnd(en.dataset.end);
+    const pk = e.target.closest("[data-pick]");
+    if (pk) { $("#g-asset").value = pk.dataset.pick; if (!$("#g-amount").value) $("#g-amount").value = "1"; return; }
     const amt = e.target.closest("[data-amt]");
     if (amt) { const i = $("#g-amount"); i.value = String((Number(i.value.replace(",", ".")) || 0) + Number(amt.dataset.amt)); return; }
     const gr = e.target.closest("[data-grant]");
@@ -586,6 +664,7 @@
   $("#nick-cancel").addEventListener("click", () => { if (!nickForced) $("#nick-modal").classList.add("hidden"); });
   $("#btn-admin").addEventListener("click", openAdmin);
   $("#btn-top").addEventListener("click", openTop);
+  $("#btn-streams").addEventListener("click", openStreams);
   $("#case-skip").addEventListener("click", () => caseFinish && caseFinish());
   $("#admin-me").addEventListener("click", () => openPlayer(state.profile.id));
   $("#admin-q").addEventListener("input", (e) => { clearTimeout(adminTimer); adminTimer = setTimeout(() => loadPlayers(e.target.value), 300); });
@@ -616,6 +695,7 @@
     }
     setInterval(tickCurrencies, 1000);
     setInterval(sync, 60000);
+    checkLive(); setInterval(checkLive, 60000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
   }
   boot();

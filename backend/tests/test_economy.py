@@ -198,7 +198,10 @@ def test_api_smoke(tmp_path, monkeypatch):
     from app import main, db as dbmod
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     monkeypatch.setattr(dbmod, "engine", engine)
-    monkeypatch.setattr(main, "SessionLocal", sessionmaker(bind=engine, expire_on_commit=False))
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    from app import streams
+    monkeypatch.setattr(main, "SessionLocal", SL)
+    monkeypatch.setattr(streams, "SessionLocal", SL)
     monkeypatch.setattr(main, "init_db", lambda: Base.metadata.create_all(engine))
     from app import auth
     monkeypatch.setattr(auth, "ADMIN_TOKEN", "secret")
@@ -257,3 +260,61 @@ def test_api_smoke(tmp_path, monkeypatch):
         assert top["top"][0]["nickname"] == "Новый" and top["top"][0]["me"] is True   # у u1 больше всех Лайнов
         assert "id" not in top["top"][0]                                              # id игроков не раскрываются
         assert top["me"]["rank"] == 1 and top["total"] >= 2
+
+        # --- проценты скрыты от клиента ---
+        cat = c.get("/api/catalog").json()
+        drops = next(i for i in cat["items"] if i["id"] == "container_opxuge9l")["use"]["drops"]
+        assert all("chance" not in d and d["rarity"] for d in drops)
+        assert drops[-1]["rarity"] == "gold"            # 1% -> золото
+
+        # --- стримы ---
+        sl = c.get("/api/streams", headers=h).json()["streams"]
+        assert sl[0]["url"].startswith("https://www.tiktok.com/@jikis_blitz007") and sl[0]["live"] is False
+        assert c.get("/api/admin/streams", headers=h).status_code == 403
+        r = c.post("/api/admin/streams/jikis/live", headers=boss, json={"notify": False})
+        assert r.status_code == 200 and r.json()["streams"][0]["live"] is True
+        assert c.get("/api/streams", headers=h).json()["streams"][0]["live"] is True
+        assert c.post("/api/admin/streams/jikis/live", headers=boss, json={"notify": True}).status_code == 400  # нет BOT_TOKEN
+        c.post("/api/admin/streams/jikis/end", headers=boss)
+        assert c.get("/api/streams", headers=h).json()["streams"][0]["live"] is False
+
+        # --- админ выдаёт контейнер ---
+        r = c.post("/api/admin/grant", headers=boss, json={"player_id": "dev:u1", "asset": "container_jikis", "amount": "2"})
+        assert r.json()["inventory"]["container_jikis"] == 2
+
+
+def test_broadcast_sending(monkeypatch):
+    import asyncio, httpx, json as _json
+    from app import streams, bot
+    from app.db import BotSubscriber, Broadcast
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(streams, "SessionLocal", SL)
+    monkeypatch.setattr(streams, "SEND_DELAY", 0)
+    monkeypatch.setattr(bot, "BOT_TOKEN", "1:x")
+    monkeypatch.setattr(bot, "PUBLIC_URL", "https://game.example")
+    calls = []
+    state = {"limited": False}
+
+    def handler(req):
+        body = _json.loads(req.content)
+        calls.append(body)
+        if body["chat_id"] == 2:
+            return httpx.Response(200, json={"ok": False, "error_code": 403, "description": "blocked"})
+        if body["chat_id"] == 3 and not state["limited"]:
+            state["limited"] = True
+            return httpx.Response(200, json={"ok": False, "error_code": 429, "parameters": {"retry_after": 0}})
+        return httpx.Response(200, json={"ok": True})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(streams.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    with SL() as db, db.begin():
+        db.add(Broadcast(id=1, stream_id="jikis", text="hi", created_by="t", created_at=T0, status="sending", total=3))
+    asyncio.run(streams._send_all(1, [1, 2, 3], "🔴 стрим", CATALOG.streams["jikis"]))
+    with SL() as db:
+        b = db.get(Broadcast, 1)
+        assert (b.status, b.sent, b.failed) == ("done", 2, 1)
+        assert db.get(BotSubscriber, 2).active is False                  # заблокировавший бота помечен
+    kb = calls[0]["reply_markup"]["inline_keyboard"]
+    assert kb[0][0]["url"].startswith("https://www.tiktok.com/") and kb[1][0]["web_app"]["url"] == "https://game.example"

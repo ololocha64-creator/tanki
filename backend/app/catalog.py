@@ -39,11 +39,28 @@ class Catalog:
     items: dict[str, dict] = field(default_factory=dict)
     tanks: dict[str, TankDef] = field(default_factory=dict)
     starter: dict = field(default_factory=dict)
+    streams: dict[str, dict] = field(default_factory=dict)
+
+
+def rarity(chance) -> str:
+    c = Decimal(str(chance))
+    if c <= 1: return "gold"
+    if c <= 5: return "red"
+    if c <= 10: return "pink"
+    if c <= 20: return "purple"
+    if c <= 30: return "blue"
+    return "common"
 
 
 def _public(raw: dict) -> dict:
-    """Каталог без служебных _comment-полей — отдаётся клиенту."""
-    return {k: v for k, v in raw.items() if not k.startswith("_")}
+    """Каталог для клиента: без служебных полей и без процентов выпадения (вместо них — редкость)."""
+    import copy
+    pub = copy.deepcopy({k: v for k, v in raw.items() if not k.startswith("_") and k != "streams"})
+    for it in pub.get("items", []):
+        use = it.get("use") or {}
+        for d in use.get("drops", []):
+            d["rarity"] = rarity(d.pop("chance"))
+    return pub
 
 
 def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
@@ -99,6 +116,7 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
                 raise ValueError(f"Танк {t['id']}: нет цены перехода на уровень {n}")
         cat.tanks[t["id"]] = TankDef(t["id"], t["name"], t.get("image"), t["income_currency"], levels)
 
+    cat.streams = {st["id"]: st for st in raw.get("streams", [])}
     cat.starter = raw.get("starter", {})
     for tid in cat.starter.get("tanks", []):
         if tid not in cat.tanks:

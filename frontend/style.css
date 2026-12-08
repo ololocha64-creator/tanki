@@ -346,3 +346,31 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .case-result .sub { color: var(--muted); font-size: 13px; margin: 4px 0 14px; }
 .case-result .two { max-width: 360px; margin: 0 auto; }
 #case-skip { margin-top: 0; }
+
+/* ---------- кнопки профиля ---------- */
+.icon-btn { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 8px; border-radius: 10px; min-width: 52px;
+  background: rgba(10,14,19,.85); box-shadow: inset 0 0 0 1px rgba(224,169,58,.7); color: var(--gold-1); position: relative; }
+.icon-btn b { font-size: 16px; line-height: 1; }
+.icon-btn span { font-size: 9px; font-weight: 800; letter-spacing: .06em; }
+.icon-btn.is-live::after { content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--red); box-shadow: 0 0 6px var(--red); animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.nick-chip { flex: 1 1 auto; min-width: 0; }
+
+/* ---------- стримы ---------- */
+.stream { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 12px; }
+.stream .s-pic { height: 80px; border-radius: 9px; background: radial-gradient(70% 70% at 50% 60%, #34404e, #12171d); }
+.s-body { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.s-name { font-weight: 800; font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stream .btn { margin-top: 4px; }
+.stream.live { box-shadow: 0 0 0 1.5px var(--red), 0 0 22px rgba(235,75,75,.35); }
+.live-badge { font-size: 10px; font-weight: 900; letter-spacing: .08em; color: #fff; background: var(--red); padding: 2px 6px; border-radius: 5px; animation: pulse 1.2s infinite; }
+.admin-streams { padding: 0 10px 8px; display: grid; gap: 8px; }
+.adm-stream { padding: 12px; display: grid; gap: 8px; }
+.adm-stream textarea { resize: vertical; font-size: 14px; }
+.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #c3cbd6; }
+.chk input { width: 18px; height: 18px; accent-color: var(--gold-2); }
+.admin-list { flex: 1 1 auto; }
+#admin { overflow-y: auto; }
+#admin .admin-list { overflow: visible; }
+.chip.pick { font-size: 12px; }

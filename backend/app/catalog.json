@@ -460,5 +460,16 @@
     ],
     "currencies": {},
     "items": {}
-  }
+  },
+  "streams": [
+    {
+      "id": "jikis",
+      "name": "JIKIS Blitz",
+      "platform": "TikTok",
+      "handle": "@jikis_blitz007",
+      "url": "https://www.tiktok.com/@jikis_blitz007",
+      "image": "assets/tank_jikis.webp",
+      "live_message": "🔴 Идёт стрим JIKIS!\n\nСмотри стрим, делай актив и получай призы в игре 🎁"
+    }
+  ]
 }
