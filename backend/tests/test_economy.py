@@ -533,3 +533,35 @@ def test_line_shop(monkeypatch):
     assert "уже" in sent[-1][1].get("text", "")
     # слишком маленькая сумма
     sent.clear(); run(shop.create_order(42, {}, 5)); assert "от 10" in sent[0][1]["text"]
+
+
+def test_admin_tanks_pass_and_take(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main, db as dbmod, auth, streams, claims
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    for m in (main, streams, claims):
+        monkeypatch.setattr(m, "SessionLocal", SL)
+    monkeypatch.setattr(main, "init_db", lambda: Base.metadata.create_all(engine))
+    monkeypatch.setattr(auth, "ADMIN_IDS", {"dev:boss"})
+    boss, h = {"X-Player-Id": "boss"}, {"X-Player-Id": "p1"}
+    with TestClient(main.app) as c:
+        c.get("/api/state", headers=boss); c.get("/api/state", headers=h)
+        g = lambda asset, amount: c.post("/api/admin/grant", headers=boss, json={"player_id": "dev:p1", "asset": asset, "amount": amount})
+        assert g("pride", "500").json()["balances"]["pride"] == "500"
+        assert g("pride", "-200").json()["balances"]["pride"] == "300"          # списание
+        assert g("pride", "-301").status_code == 409                            # больше, чем есть
+        assert g("container_kroha", "3").json()["inventory"]["container_kroha"] == 3
+        assert g("container_kroha", "-3").json()["inventory"]["container_kroha"] == 0
+        assert g("line", "0").status_code == 400
+        # танки
+        r = c.post("/api/admin/players/dev:p1/tank/give", headers=boss, json={"tank_id": "tank_rain"})
+        assert any(t["tank_id"] == "tank_rain" for t in r.json()["tanks"]) and r.json()["locked_tanks"] == []
+        assert c.post("/api/admin/players/dev:p1/tank/give", headers=boss, json={"tank_id": "tank_rain"}).status_code == 409
+        r = c.post("/api/admin/players/dev:p1/tank/take", headers=boss, json={"tank_id": "tank_1"})
+        assert not any(t["tank_id"] == "tank_1" for t in r.json()["tanks"])
+        assert c.post("/api/admin/players/dev:p1/tank/take", headers=h, json={"tank_id": "tank_2"}).status_code == 403
+        # пропуск
+        c.post("/api/admin/players/dev:p1/pass", headers=boss, json={"pass_id": "pryde_plus_s1"})
+        r = c.post("/api/admin/players/dev:p1/pass/revoke", headers=boss, json={"pass_id": "pryde_plus_s1"})
+        assert r.json()["passes"][0]["owned"] is False

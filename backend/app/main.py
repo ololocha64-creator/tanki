@@ -233,6 +233,59 @@ def admin_grant(body: GrantIn, admin: str = Depends(require_admin)):
     return run(body.player_id, act, must_exist=True)
 
 
+class TankIn(BaseModel):
+    tank_id: str
+
+
+@app.post("/api/admin/players/{player_id}/tank/give")
+def admin_give_tank(player_id: str, body: TankIn, admin: str = Depends(require_admin)):
+    def act(db, now):
+        if body.tank_id not in CATALOG.tanks:
+            raise eco.EconomyError("unknown_tank", "Неизвестный танк", 404)
+        if eco._has_tank(db, player_id, body.tank_id):
+            raise eco.EconomyError("tank_owned", "Этот танк уже есть у игрока", 409)
+        db.add(PlayerTank(player_id=player_id, tank_id=body.tank_id, level=1, acquired_at=now, last_accrual_at=now,
+                          total_earned=Decimal(0), accrual_remainder=Decimal(0)))
+        db.add(eco.Transaction(player_id=player_id, kind="grant", asset=body.tank_id, delta=Decimal(1),
+                               ref=f"admin:{admin}", created_at=now))
+        return {"tank_given": body.tank_id}
+    run(player_id, act, must_exist=True)
+    return admin_player(player_id, admin)
+
+
+@app.post("/api/admin/players/{player_id}/tank/take")
+def admin_take_tank(player_id: str, body: TankIn, admin: str = Depends(require_admin)):
+    def act(db, now):
+        pt = db.execute(select(PlayerTank).where(PlayerTank.player_id == player_id,
+                                                 PlayerTank.tank_id == body.tank_id)).scalar_one_or_none()
+        if pt is None:
+            raise eco.EconomyError("tank_missing", "У игрока нет этого танка", 404)
+        # доход до этого момента уже начислен в run(); удаляем историю улучшений танка и сам танк
+        db.query(UpgradeLog).filter(UpgradeLog.player_tank_id == pt.id).delete()
+        db.add(eco.Transaction(player_id=player_id, kind="grant", asset=body.tank_id, delta=Decimal(-1),
+                               ref=f"admin:{admin}:level{pt.level}", created_at=now))
+        db.delete(pt)
+        return {"tank_taken": body.tank_id}
+    run(player_id, act, must_exist=True)
+    return admin_player(player_id, admin)
+
+
+@app.post("/api/admin/players/{player_id}/pass/revoke")
+def admin_revoke_pass(player_id: str, body: dict, admin: str = Depends(require_admin)):
+    from .db import PlayerPass
+    def act(db, now):
+        pp = db.execute(select(PlayerPass).where(PlayerPass.player_id == player_id,
+                                                 PlayerPass.pass_id == body.get("pass_id"))).scalar_one_or_none()
+        if pp is None:
+            raise eco.EconomyError("pass_missing", "У игрока нет этого пропуска", 404)
+        db.add(eco.Transaction(player_id=player_id, kind="grant", asset=pp.pass_id, delta=Decimal(-1),
+                               ref=f"admin:{admin}:claimed{pp.claimed}", created_at=now))
+        db.delete(pp)
+        return {"pass_revoked": pp.pass_id}
+    run(player_id, act, must_exist=True)
+    return admin_player(player_id, admin)
+
+
 def _player_row(p: Player, balances: dict) -> dict:
     return {
         "id": p.id, "nickname": p.nickname, "tg_username": p.tg_username, "first_name": p.first_name,

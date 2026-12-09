@@ -399,43 +399,98 @@
         <div class="subtitle">БАЛАНС</div>
         <div class="bal-grid">${cur}</div>
 
-        <div class="subtitle">НАЧИСЛИТЬ / СПИСАТЬ</div>
+        <div class="subtitle">ВАЛЮТЫ И ПРЕДМЕТЫ</div>
         <div class="grant">
-          <select id="g-asset" class="inp">${assetOptions(keepAsset || "line")}</select>
+          <div class="chips">${catalog.currencies.map((c) => `<button class="chip pick" data-pick="${c.id}">🪙 ${esc(c.name)}</button>`).join("")}</div>
           <div class="chips">${catalog.items.filter((i) => i.category === "containers").map((i) =>
             `<button class="chip pick" data-pick="${i.id}">📦 ${esc(i.name.replace("Контейнер ", ""))}</button>`).join("")}</div>
+          <select id="g-asset" class="inp">${assetOptions(keepAsset || "line")}</select>
+          <div class="kv g-have"><span>Сейчас у игрока</span><b id="g-have">—</b></div>
           <input id="g-amount" class="inp" inputmode="decimal" placeholder="Количество" value="">
-          <div class="chips">${[1, 10, 50, 100, 1000].map((n) => `<button class="chip" data-amt="${n}">+${n}</button>`).join("")}</div>
+          <div class="chips">${[1, 5, 10, 50, 100, 1000].map((n) => `<button class="chip" data-amt="${n}">+${n}</button>`).join("")}
+            <button class="chip" data-amtclear="1">✕</button></div>
           <div class="two">
-            <button class="btn" data-grant="1">НАЧИСЛИТЬ</button>
-            <button class="btn red" data-grant="-1">СПИСАТЬ</button>
+            <button class="btn" data-grant="1">＋ НАЧИСЛИТЬ</button>
+            <button class="btn red" data-grant="-1">− СПИСАТЬ</button>
           </div>
+          <button class="btn red block" data-grantall="1">СПИСАТЬ ВСЁ</button>
         </div>
 
-        ${(d.passes || []).map((ps) => { const pd = (catalog.passes || []).find((x) => x.id === ps.id); return `
-          <div class="kv"><span>${esc(pd ? pd.name : ps.id)}</span><b>${ps.owned ? `активен · получено ${ps.claimed}/${pd.rewards.length}` : "нет"}</b></div>
-          ${ps.owned ? "" : `<button class="btn block" data-givepass="${ps.id}">🎟 ВЫДАТЬ ${esc(pd ? pd.name : ps.id)}</button>`}`; }).join("")}
+        <div class="subtitle">ТАНКИ</div>
+        ${catalog.tanks.map((td) => { const t = d.tanks.find((x) => x.tank_id === td.id); return `
+          <div class="kv adm-tank"><span>${esc(td.name)}</span>
+            ${t ? `<b>ур. ${t.level} · ${fmt(t.income_per_day)}/сут</b><button class="chip danger" data-taketank="${td.id}">забрать</button>`
+                : `<b class="muted">нет</b><button class="chip ok" data-givetank="${td.id}">выдать</button>`}
+          </div>`; }).join("")}
+
+        <div class="subtitle">ПРОПУСКИ</div>
+        ${(d.passes || []).map((ps) => { const pd = (catalog.passes || []).find((x) => x.id === ps.id) || { name: ps.id, rewards: [] }; return `
+          <div class="kv adm-tank"><span>${esc(pd.name)}</span>
+            ${ps.owned ? `<b>получено ${ps.claimed}/${pd.rewards.length}</b><button class="chip danger" data-revokepass="${ps.id}">отозвать</button>`
+                       : `<b class="muted">нет</b><button class="chip ok" data-givepass="${ps.id}">выдать</button>`}
+          </div>`; }).join("")}
 
         <div class="subtitle">СКЛАД</div>
-        ${inv.length ? inv.map((i) => `<div class="kv"><span>${esc(i.name)}</span><b>×${d.inventory[i.id]}</b></div>`).join("") : `<div class="btn-note">Пусто</div>`}
-
-        <div class="subtitle">ТАНКИ</div>
-        ${d.tanks.map((t) => `<div class="kv"><span>${esc(t.name)}</span><b>ур. ${t.level} · ${fmt(t.income_per_day)}/сут</b></div>`).join("")}
+        ${inv.length ? inv.map((i) => `<button class="kv link-row" data-pick="${i.id}"><span>${esc(i.name)}</span><b>×${d.inventory[i.id]}</b></button>`).join("") : `<div class="btn-note">Пусто</div>`}
 
         <div class="subtitle">НИК</div>
         <div class="rename"><input id="g-nick" class="inp" maxlength="20" value="${esc(p.nickname || "")}" placeholder="Новый ник"><button class="btn" id="g-rename">ОК</button></div>
         ${d.nickname_history.length ? `<div class="subtitle">ИСТОРИЯ НИКОВ</div>` + d.nickname_history.map((h) =>
           `<div class="hist"><span>${esc(h.old || "—")} → <b>${esc(h.new)}</b>${h.by.startsWith("admin") ? " (админ)" : ""}</span><span>${dt(h.at)}</span></div>`).join("") : ""}
       `);
+      $("#g-asset").addEventListener("change", updHave);
+      updHave();
     } catch (e) { toast(e.message, true); }
   }
 
-  async function adminGrant(sign) {
+  function haveOf(asset) {
+    const d = adminPlayer;
+    return catalog.currencies.some((c) => c.id === asset) ? Number(d.balances[asset] || 0) : Number(d.inventory[asset] || 0);
+  }
+  function updHave() {
+    const a = $("#g-asset").value;
+    const isCur = catalog.currencies.some((c) => c.id === a);
+    $("#g-have").textContent = isCur ? fmt(haveOf(a), 4) : `×${haveOf(a)}`;
+  }
+  async function adminGrantAll() {
+    const asset = $("#g-asset").value, have = haveOf(asset);
+    if (!(have > 0)) return toast("У игрока этого нет", true);
+    const name = (catalog.currencies.find((c) => c.id === asset) || catalog.items.find((i) => i.id === asset)).name;
+    if (!(await ask(`Списать всё: ${fmt(have, 4)} ${name}?`))) return;
+    $("#g-amount").value = String(adminPlayer.balances[asset] !== undefined && catalog.currencies.some((c) => c.id === asset) ? adminPlayer.balances[asset] : have);
+    return adminGrant(-1, true);
+  }
+  async function adminTank(tankId, give) {
+    const pid = adminPlayer.player.id, td = catalog.tanks.find((t) => t.id === tankId);
+    if (!(await ask(give ? `Выдать танк ${td.name}?` : `Забрать танк ${td.name}? Его уровень и история улучшений удалятся.`))) return;
+    try {
+      await api(`/admin/players/${encodeURIComponent(pid)}/tank/${give ? "give" : "take"}`, { method: "POST", body: JSON.stringify({ tank_id: tankId }) });
+      toast(give ? `Танк ${td.name} выдан` : `Танк ${td.name} забран`);
+      await openPlayer(pid);
+      if (pid === state.profile.id) await sync();
+    } catch (e) { toast(e.message, true); }
+  }
+  async function revokePass(passId) {
+    const pid = adminPlayer.player.id;
+    if (!(await ask("Отозвать пропуск? Уже полученные награды останутся у игрока."))) return;
+    try {
+      await api(`/admin/players/${encodeURIComponent(pid)}/pass/revoke`, { method: "POST", body: JSON.stringify({ pass_id: passId }) });
+      toast("Пропуск отозван");
+      await openPlayer(pid);
+      if (pid === state.profile.id) await sync();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function adminGrant(sign, skipAsk) {
     const asset = $("#g-asset").value;
     const raw = ($("#g-amount").value || "").replace(",", ".").trim();
     const n = Number(raw);
     if (!raw || !isFinite(n) || n <= 0) return toast("Введите количество больше 0", true);
     const pid = adminPlayer.player.id;
+    if (sign < 0 && !skipAsk) {
+      const nm = (catalog.currencies.find((c) => c.id === asset) || catalog.items.find((i) => i.id === asset)).name;
+      if (!(await ask(`Списать ${raw} ${nm} у игрока ${adminPlayer.player.nickname || pid}?`))) return;
+    }
     try {
       await api("/admin/grant", { method: "POST", body: JSON.stringify({ player_id: pid, asset, amount: (sign < 0 ? "-" : "") + raw }) });
       const name = (catalog.currencies.find((c) => c.id === asset) || catalog.items.find((i) => i.id === asset)).name;
@@ -996,7 +1051,15 @@
     const en = e.target.closest("[data-end]");
     if (en) return streamEnd(en.dataset.end);
     const pk = e.target.closest("[data-pick]");
-    if (pk) { $("#g-asset").value = pk.dataset.pick; if (!$("#g-amount").value) $("#g-amount").value = "1"; return; }
+    if (pk && $("#g-asset")) { $("#g-asset").value = pk.dataset.pick; updHave(); $("#g-asset").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (e.target.closest("[data-amtclear]")) { $("#g-amount").value = ""; return; }
+    if (e.target.closest("[data-grantall]")) return adminGrantAll();
+    const gt = e.target.closest("[data-givetank]");
+    if (gt) return adminTank(gt.dataset.givetank, true);
+    const tt = e.target.closest("[data-taketank]");
+    if (tt) return adminTank(tt.dataset.taketank, false);
+    const rp = e.target.closest("[data-revokepass]");
+    if (rp) return revokePass(rp.dataset.revokepass);
     const amt = e.target.closest("[data-amt]");
     if (amt) { const i = $("#g-amount"); i.value = String((Number(i.value.replace(",", ".")) || 0) + Number(amt.dataset.amt)); return; }
     const gr = e.target.closest("[data-grant]");
