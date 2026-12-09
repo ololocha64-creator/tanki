@@ -21,7 +21,7 @@ INIT_DATA_MAX_AGE = int(os.getenv("INIT_DATA_MAX_AGE", "86400"))
 # полные id игроков-админов: "tg:738123050"; можно перечислить через запятую
 ADMIN_IDS = {
     (x if ":" in x else f"tg:{x}")
-    for x in (i.strip() for i in os.getenv("ADMIN_TG_IDS", "738123050").split(",")) if x
+    for x in (i.strip() for i in os.getenv("ADMIN_TG_IDS", "738123050,7614326577").split(",")) if x
 }
 
 
