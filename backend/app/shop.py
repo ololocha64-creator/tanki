@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from . import bot
 from . import economy as eco
-from .auth import ADMIN_IDS, require_admin
+from .auth import ADMIN_IDS, Identity, current_identity, require_admin
 from .catalog import CATALOG
 from .db import LineOrder, Player, SessionLocal
 
@@ -176,6 +176,15 @@ async def resolve(oid: int, credit: bool, admin: str) -> dict:
         kb = {"inline_keyboard": [[{"text": "🎮 Играть", "web_app": {"url": bot.PUBLIC_URL}}]]} if (credit and bot.PUBLIC_URL) else None
         await bot.tg("sendMessage", {"chat_id": chat, "text": msg, **({"reply_markup": kb} if kb else {})})
     return out
+
+
+@router.post("/api/shop/menu")
+async def menu_from_game(ident: Identity = Depends(current_identity)):
+    """Кнопка в игре: бот присылает меню покупки в личный чат игрока."""
+    if not bot.BOT_TOKEN or not ident.id.startswith("tg:"):
+        raise HTTPException(400, "Покупка доступна в Telegram")
+    await send_menu(int(ident.id[3:]))
+    return {"ok": True, "bot_url": f"https://t.me/{bot.BOT_USERNAME}" if bot.BOT_USERNAME else ""}
 
 
 # ---------------- админка ----------------

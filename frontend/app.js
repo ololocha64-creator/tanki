@@ -662,7 +662,10 @@
 
   // ---------- стримы ----------
   function openUrl(url) {
-    if (tg && tg.openLink) tg.openLink(url, { try_instant_view: false }); else window.open(url, "_blank");
+    // ссылки на Telegram (бот, чат, канал) открываем внутри Telegram, иначе iOS уводит во внешний браузер
+    if (/^https:\/\/t\.me\//.test(url) && tg && tg.openTelegramLink && tg.initData) return tg.openTelegramLink(url);
+    if (/^tg:\/\//.test(url)) { window.location.href = url; return; }
+    if (tg && tg.openLink && tg.initData) tg.openLink(url, { try_instant_view: false }); else window.open(url, "_blank");
   }
   function streamCard(st) {
     return `<div class="stream frame ${st.live ? "live" : ""}">
@@ -801,7 +804,7 @@
     const have = Math.floor(Number(state.balances[r.from] || 0));
     const maxAmt = Math.floor(have / r.give) * r.give;
     openSheet(`
-      ${catalog.buy_url ? `<button class="btn block buy-line" data-url="${esc(catalog.buy_url)}">💎 КУПИТЬ ЛАЙНЫ ЗА ГРИВНЫ</button><div style="height:12px"></div>` : ""}
+      ${catalog.buy_url ? `<button class="btn block buy-line" id="buy-line">💎 КУПИТЬ ЛАЙНЫ ЗА ГРИВНЫ</button><div style="height:12px"></div>` : ""}
       <h3>ОБМЕН</h3>
       <p class="btn-note">${r.give} ${esc(from.name)} = ${r.get} ${esc(to.name)} · минимум ${r.min} ${esc(from.name)}</p>
       <div class="ex-box">
@@ -839,11 +842,22 @@
     } catch (e) { toast(e.message, true); }
   }
 
+  // ---------- покупка Лайнов: меню приходит от бота в чат ----------
+  async function buyLine() {
+    try {
+      const r = await api("/shop/menu", { method: "POST" });
+      toast("Меню покупки отправлено в чат с ботом");
+      openUrl(r.bot_url || catalog.buy_url);
+    } catch (e) {
+      if (catalog.buy_url) openUrl(catalog.buy_url); else toast(e.message, true);
+    }
+  }
+
   // ---------- поддержка ----------
   function openSupport() {
     const url = catalog.support_url;
     if (!url) return toast("Поддержка будет доступна после подключения бота", true);
-    if (tg && tg.openTelegramLink && url.startsWith("https://t.me/")) tg.openTelegramLink(url); else window.open(url, "_blank");
+    openUrl(url);
   }
 
 
@@ -1162,6 +1176,7 @@
     if (xs) { $("#ex-amount").value = xs.dataset.exset; return window.__exUpd && window.__exUpd(); }
     const xg = e.target.closest("#ex-go");
     if (xg) return doExchange(xg.dataset.exfrom, xg.dataset.exto);
+    if (e.target.closest("#buy-line")) return buyLine();
     const wg = e.target.closest("#wd-go");
     if (wg) return doWithdraw(wg.dataset.wdcur);
     const eo = e.target.closest("[data-exopen]");
