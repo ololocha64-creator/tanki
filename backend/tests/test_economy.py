@@ -160,7 +160,7 @@ def test_drop_tables_match_spec():
     rules = {c: (CATALOG.items[c]["use"]["cost"], CATALOG.items[c]["use"]["result"])
              for c in ("cert_pride", "cert_jikis", "cert_opxuge9l", "cert_hawk")}
     assert rules == {"cert_pride": (5, "container_pride"), "cert_jikis": (5, "container_jikis"),
-                     "cert_opxuge9l": (5, "container_opxuge9l"), "cert_hawk": (1, "container_hawk")}
+                     "cert_opxuge9l": (5, "container_opxuge9l"), "cert_hawk": (5, "container_hawk")}
 
 
 def test_roll_distribution():
@@ -178,8 +178,11 @@ def test_roll_distribution():
 def test_open_container(db):
     with pytest.raises(eco.EconomyError):
         eco.use_item(db, PID, "container_hawk", T0)          # нет контейнера
+    eco.change_item(db, PID, "cert_hawk", 4, "grant", "test", T0)
+    with pytest.raises(eco.EconomyError):
+        eco.use_item(db, PID, "cert_hawk", T0)               # 4 мало
     eco.change_item(db, PID, "cert_hawk", 1, "grant", "test", T0)
-    eco.use_item(db, PID, "cert_hawk", T0)                   # 1 сертификат -> контейнер
+    eco.use_item(db, PID, "cert_hawk", T0)                   # 5 сертификатов -> контейнер
     assert eco._item_qty(db, PID, "container_hawk") == 1
     r = eco.open_container(db, PID, "container_hawk", T0, rng=lambda k: 0)   # первый слот: 1000 прайд
     assert r["reward"] == {"kind": "currency", "id": "pride", "amount": "1000", "name": "ПРАЙД", "image": "assets/cur_pride.webp"}

@@ -147,10 +147,10 @@
       "category": "certificates",
       "name": "Сертификат «Ястреб»",
       "image": "assets/cert_hawk.webp",
-      "description": "Для активации контейнера «Ястреб» нужен 1 сертификат.",
+      "description": "Нужно 5 сертификатов, чтобы активировать контейнер «Ястреб».",
       "use": {
         "type": "craft",
-        "cost": 1,
+        "cost": 5,
         "result": "container_hawk",
         "result_qty": 1,
         "label": "АКТИВИРОВАТЬ"
@@ -184,9 +184,9 @@
     {
       "id": "cert_rain",
       "category": "certificates",
-      "name": "Сертификат «Rain»",
+      "name": "Сертификат «BMW»",
       "image": "assets/cert_rain.webp",
-      "description": "Нужно 5 сертификатов, чтобы активировать контейнер «RyAdOvOi_Rain».",
+      "description": "Нужно 5 сертификатов, чтобы активировать контейнер «BYMERIST».",
       "use": {
         "type": "craft",
         "cost": 5,
@@ -311,7 +311,7 @@
       "category": "containers",
       "name": "Контейнер «Ястреб»",
       "image": "assets/container_hawk.webp",
-      "description": "Активируется 1 сертификатом «Ястреб».",
+      "description": "Активируется 5 сертификатами «Ястреб».",
       "use": {
         "type": "open",
         "drops": [
@@ -331,9 +331,9 @@
     {
       "id": "container_rain",
       "category": "containers",
-      "name": "Контейнер «RyAdOvOi_Rain»",
+      "name": "Контейнер «BYMERIST»",
       "image": "assets/container_rain.webp",
-      "description": "Активируется 5 сертификатами «Rain». Внутри — танк «RyAdOvOi_Rain».",
+      "description": "Активируется 5 сертификатами «BMW». Внутри — танк «RyAdOvOi_Rain».",
       "use": {
         "type": "open",
         "drops": [
@@ -724,7 +724,7 @@
       "name": "RyAdOvOi_Rain",
       "image": "assets/tank_rain.webp",
       "income_currency": "line",
-      "locked_hint": "Соберите 5 сертификатов «Rain», активируйте и откройте контейнер «RyAdOvOi_Rain».",
+      "locked_hint": "Соберите 5 сертификатов «BMW», активируйте и откройте контейнер «BYMERIST».",
       "show_locked": true,
       "levels": [
         {
