@@ -352,6 +352,7 @@
   let adminTimer = null, adminPlayer = null;
   function openAdmin() {
     $("#admin").classList.remove("hidden");
+    loadAdminOrders();
     loadAdminClaims();
     loadAdminStreams();
     loadPlayers($("#admin-q").value);
@@ -690,8 +691,8 @@
   async function loadAdminClaims() {
     try {
       const d = await api(`/admin/claims?status=${claimsFilter}`);
-      $("#btn-admin").classList.toggle("has-badge", d.pending > 0);
-      $("#btn-admin").dataset.badge = d.pending || "";
+      window.__claimsPending = d.pending;
+      updateAdminBadge();
       $("#admin-claims").innerHTML = `
         <div class="claims-head"><span class="subtitle" style="margin:0">ЗАЯВКИ ${d.pending ? `<span class="live-badge">${d.pending}</span>` : ""}</span>
           <span class="chips">${[["pending", "ждут"], ["done", "выданы"], ["rejected", "отклонены"], ["all", "все"]].map(([k, n]) =>
@@ -730,6 +731,7 @@
     const have = Math.floor(Number(state.balances[r.from] || 0));
     const maxAmt = Math.floor(have / r.give) * r.give;
     openSheet(`
+      ${catalog.buy_url ? `<button class="btn block buy-line" data-url="${esc(catalog.buy_url)}">💎 КУПИТЬ ЛАЙНЫ ЗА ГРИВНЫ</button><div style="height:12px"></div>` : ""}
       <h3>ОБМЕН</h3>
       <p class="btn-note">${r.give} ${esc(from.name)} = ${r.get} ${esc(to.name)} · минимум ${r.min} ${esc(from.name)}</p>
       <div class="ex-box">
@@ -799,9 +801,7 @@
     let status, action;
     if (!st.owned) {
       status = `${n} наград · первая сразу, дальше по одной в сутки`;
-      const have = Number(state.balances[d.price.currency] || 0), cost = Number(d.price.amount);
-      action = `<button class="btn block" id="pass-buy" ${have >= cost ? "" : "disabled"}>КУПИТЬ ЗА ${fmt(cost)} ${esc(curName(d.price.currency))}</button>`
-        + (have >= cost ? "" : `<div class="btn-note" style="margin-top:6px">На балансе ${fmt(have, 2)} ${esc(curName(d.price.currency))}, не хватает ${fmt(cost - have, 2)}</div>`);
+      action = `<button class="btn block" id="pass-buy">КУПИТЬ ЗА ${d.price_stars} ⭐</button>`;
     } else if (st.claimed >= n) {
       status = "Все награды получены 🎉"; action = "";
     } else {
@@ -828,12 +828,21 @@
 
   async function buyPass() {
     const d = passDef();
-    if (!(await ask(`Купить ${d.name} за ${fmt(d.price.amount)} ${curName(d.price.currency)}?`))) return;
+    if (!(tg && tg.openInvoice && tg.initData)) return toast("Покупка доступна в Telegram", true);
     try {
-      state = await api(`/passes/${d.id}/buy`, { method: "POST" });
-      syncedAt = Date.now(); renderAll(); renderPass(); bumpCurrency(d.price.currency);
-      toast(`${d.name} активирован! Заберите первую награду`);
-      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      const { link } = await api(`/passes/${d.id}/invoice`, { method: "POST" });
+      tg.openInvoice(link, async (status) => {
+        if (status === "paid") {
+          toast("Оплата прошла! Активируем PRYDE+…");
+          for (let i = 0; i < 10; i++) {          // ждём, пока бот подтвердит платёж
+            await new Promise((r) => setTimeout(r, 1500));
+            await sync();
+            if ((passSt() || {}).owned) break;
+          }
+          renderPass();
+          if ((passSt() || {}).owned) { toast(`${d.name} активирован!`); tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success"); }
+        } else if (status === "failed") toast("Оплата не прошла", true);
+      });
     } catch (e) { toast(e.message, true); }
   }
   async function claimPass() {
@@ -889,6 +898,46 @@
     };
   }
 
+
+  // ---------- админ: покупки Лайнов ----------
+  let ordersFilter = "open";
+  const ORDER_ST = { created: "ждёт оплаты", paid: "💰 оплачено — проверьте", done: "✅ зачислено", rejected: "✖ отклонено" };
+  async function loadAdminOrders() {
+    try {
+      const d = await api(`/admin/orders?status=${ordersFilter}`);
+      window.__ordersPaid = d.paid;
+      updateAdminBadge();
+      $("#admin-orders").innerHTML = `
+        <div class="claims-head"><span class="subtitle" style="margin:0">ПОКУПКИ ЛАЙНОВ ${d.paid ? `<span class="live-badge">${d.paid}</span>` : ""}</span>
+          <span class="chips">${[["open", "открытые"], ["done", "зачислены"], ["all", "все"]].map(([k, n]) =>
+            `<button class="chip ${ordersFilter === k ? "on" : ""}" data-ofilter="${k}">${n}</button>`).join("")}</span></div>
+        ${d.orders.length ? d.orders.map((o) => {
+          const p = o.player || {};
+          const contact = p.tg_username ? `https://t.me/${p.tg_username}` : o.player_id.startsWith("tg:") ? `tg://user?id=${o.player_id.slice(3)}` : "";
+          return `<div class="claim frame ${o.status === "paid" ? "order-paid" : ""}">
+            <div class="s-name">№${o.id} · ${o.uah} грн → ${fmt(o.amount)} ${esc(curName(o.currency))} <span class="btn-note">${ORDER_ST[o.status]}</span></div>
+            <div class="btn-note">${esc(p.nickname || "без ника")}${p.tg_username ? " · @" + esc(p.tg_username) : ""} · ${esc(o.player_id)} · ${dt(o.created_at)}</div>
+            <div class="claim-btns">
+              ${contact ? `<button class="chip" data-url="${esc(contact)}">💬 Написать</button>` : ""}
+              ${["created", "paid"].includes(o.status) ? `<button class="btn" data-ocredit="${o.id}">✅ ЗАЧИСЛИТЬ ${fmt(o.amount)}</button><button class="btn red" data-oreject="${o.id}">✖ ОТКЛОНИТЬ</button>` : ""}
+            </div></div>`;
+        }).join("") : `<div class="btn-note" style="padding:6px 2px">Заказов нет</div>`}`;
+    } catch (e) { /* не админ */ }
+  }
+  function updateAdminBadge() {
+    const n = (window.__claimsPending || 0) + (window.__ordersPaid || 0);
+    $("#btn-admin").classList.toggle("has-badge", n > 0);
+    $("#btn-admin").dataset.badge = n || "";
+  }
+  async function resolveOrder(id, credit) {
+    if (!(await ask(credit ? `Зачислить Лайны по заказу №${id}? Проверьте, что деньги пришли.` : `Отклонить заказ №${id}?`))) return;
+    try {
+      await api(`/admin/orders/${id}/${credit ? "credit" : "reject"}`, { method: "POST" });
+      toast(credit ? "Зачислено. Игроку пришло уведомление" : "Заказ отклонён");
+      loadAdminOrders(); loadPlayers($("#admin-q").value);
+    } catch (e) { toast(e.message, true); }
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -924,6 +973,12 @@
       const r = (catalog.exchange || []).find((x) => x.from === cc.dataset.cur || x.to === cc.dataset.cur);
       return openExchange(r ? r.from : "pride");
     }
+    const oc = e.target.closest("[data-ocredit]");
+    if (oc) return resolveOrder(Number(oc.dataset.ocredit), true);
+    const orj = e.target.closest("[data-oreject]");
+    if (orj) return resolveOrder(Number(orj.dataset.oreject), false);
+    const of = e.target.closest("[data-ofilter]");
+    if (of) { ordersFilter = of.dataset.ofilter; return loadAdminOrders(); }
     const gp = e.target.closest("[data-givepass]");
     if (gp) return givePass(gp.dataset.givepass);
     const cl = e.target.closest("[data-claim]");
@@ -994,7 +1049,10 @@
     setInterval(tickCurrencies, 1000);
     setInterval(sync, 60000);
     checkLive(); setInterval(checkLive, 60000);
-    if (state.profile && state.profile.is_admin) { loadAdminClaims(); setInterval(loadAdminClaims, 60000); }
+    if (state.profile && state.profile.is_admin) {
+      loadAdminClaims(); loadAdminOrders();
+      setInterval(() => { loadAdminClaims(); loadAdminOrders(); }, 60000);
+    }
     document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
   }
   boot();

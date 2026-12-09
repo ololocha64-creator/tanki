@@ -878,11 +878,21 @@
           "qty": 3
         }
       ],
-      "price": {
-        "currency": "line",
-        "amount": "240"
-      }
+      "price_stars": 250
     }
   ],
-  "_passes_comment": "passes: пропуск покупается за валюту (price). Награды открываются по одной каждые unlock_every_hours часов после покупки (первая сразу). Новый сезон — новый id."
+  "_passes_comment": "passes: платный пропуск за Telegram Stars (price_stars). Награды открываются по одной каждые unlock_every_hours часов после покупки (первая сразу). Новый сезон — новый id.",
+  "line_shop": {
+    "currency": "line",
+    "per_uah": 2,
+    "packages_uah": [
+      50,
+      100,
+      250,
+      500
+    ],
+    "min_uah": 10,
+    "max_uah": 20000
+  },
+  "_line_shop_comment": "line_shop: покупка Лайнов за гривны в боте. Оплата на карту/банку monobank (PAYMENT_CARD, PAYMENT_JAR_URL), зачисляет админ."
 }

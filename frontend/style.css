@@ -520,3 +520,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .rv-text .k { font-size: 13px; font-weight: 800; letter-spacing: .2em; color: #9fe6c2; }
 .rv-text .n { font-size: 26px; font-weight: 900; color: #fff; text-shadow: 0 0 18px rgba(62,224,143,.8); animation: rise .5s ease; }
 .rv-btn { min-width: 220px; padding: 13px 20px; font-size: 15px; position: relative; z-index: 2; }
+
+.order-paid { box-shadow: inset 0 0 0 1.5px var(--green), 0 0 14px rgba(62,224,143,.25); }
+.buy-line { background: linear-gradient(180deg, #8fd0ff, #3d8ce0 55%, #1f5fa8); color: #031a33; text-shadow: 0 1px 0 rgba(255,255,255,.4);
+  box-shadow: 0 3px 0 #133e70, 0 6px 12px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.6); }

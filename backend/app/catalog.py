@@ -57,10 +57,10 @@ def rarity(chance) -> str:
     return "common"
 
 
-def _public(raw: dict) -> dict:
+def _public(raw: dict) -> dict:  # noqa: C901
     """Каталог для клиента: без служебных полей и без процентов выпадения (вместо них — редкость)."""
     import copy
-    pub = copy.deepcopy({k: v for k, v in raw.items() if not k.startswith("_") and k != "streams"})
+    pub = copy.deepcopy({k: v for k, v in raw.items() if not k.startswith("_") and k not in ("streams",)})
     for it in pub.get("items", []):
         use = it.get("use") or {}
         for d in use.get("drops", []):
@@ -128,8 +128,7 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
     cat.exchange = {(e["from"], e["to"]): e for e in raw.get("exchange", [])}
     cat.passes = {ps["id"]: ps for ps in raw.get("passes", [])}
     for ps in cat.passes.values():
-        pr = ps.get("price") or {}
-        if pr.get("currency") not in cat.currencies or Decimal(pr.get("amount", "0")) <= 0 or not ps.get("rewards"):
+        if int(ps.get("price_stars", 0)) < 1 or not ps.get("rewards"):
             raise ValueError(f"Пропуск {ps['id']}: нет цены или наград")
         for r in ps["rewards"]:
             if ("item" in r and r["item"] not in cat.items) or ("currency" in r and r["currency"] not in cat.currencies):

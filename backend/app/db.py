@@ -186,6 +186,20 @@ class StarPayment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class LineOrder(Base):
+    """Заказ на покупку Лайнов за гривны. Деньги приходят на карту, админ подтверждает и зачисляет."""
+    __tablename__ = "line_orders"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(String(64), index=True)
+    uah: Mapped[int] = mapped_column(Integer)
+    amount = mapped_column(AMOUNT)
+    status: Mapped[str] = mapped_column(String(16), default="created", index=True)   # created | paid | done | rejected
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _add_missing_columns()

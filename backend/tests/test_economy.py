@@ -408,7 +408,7 @@ def test_rain_items_and_pass_rewards():
     assert CATALOG.items["cert_rain"]["use"] == {"type": "craft", "cost": 5, "result": "container_rain",
                                                  "result_qty": 1, "label": "АКТИВИРОВАТЬ"}
     ps = CATALOG.passes["pryde_plus_s1"]
-    assert ps["name"] == "PRYDE+" and ps["price"] == {"currency": "line", "amount": "240"}
+    assert ps["name"] == "PRYDE+" and ps["price_stars"] == 250
     got = [(r.get("item") or r["currency"], r.get("qty") or r.get("amount")) for r in ps["rewards"]]
     assert got == [("line", "10"), ("cert_rain", 1), ("container_kroha", 1), ("pride", "1000"),
                    ("cert_rain", 1), ("premium", "100"), ("container_pride", 1), ("cert_rain", 3)]
@@ -418,15 +418,9 @@ def test_pass_flow(db):
     from app import passes
     with pytest.raises(eco.EconomyError):
         passes.claim(db, PID, "pryde_plus_s1", T0)                    # не куплен
-    eco.change_balance(db, PID, "line", Decimal(239), "grant", "test", T0)
-    with pytest.raises(eco.EconomyError) as e:
-        passes.buy(db, PID, "pryde_plus_s1", T0)                       # 239 < 240
-    assert e.value.code == "insufficient_funds"
-    eco.change_balance(db, PID, "line", Decimal(1), "grant", "test", T0)
-    passes.buy(db, PID, "pryde_plus_s1", T0)
-    assert bal(db) == 0
+    passes.activate(db, PID, "pryde_plus_s1", T0, "admin:test")
     with pytest.raises(eco.EconomyError):
-        passes.buy(db, PID, "pryde_plus_s1", T0)                       # дважды нельзя
+        passes.activate(db, PID, "pryde_plus_s1", T0, "admin:test")    # дважды нельзя
     r = passes.claim(db, PID, "pryde_plus_s1", T0)                     # день 1 — сразу
     assert r["name"] == "ЛАЙН" and bal(db) == 10
     with pytest.raises(eco.EconomyError) as e:
@@ -463,3 +457,79 @@ def test_rain_tank_from_container(db):
     with pytest.raises(eco.EconomyError) as e:
         eco.use_item(db, PID, "container_rain", T0)               # второй такой танк не выдаётся
     assert e.value.code == "tank_owned" and eco._item_qty(db, PID, "container_rain") == 1
+
+
+def test_stars_payment(monkeypatch):
+    from app import passes
+    from app.db import PlayerPass, StarPayment
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(passes, "SessionLocal", SL)
+    pay = passes.make_payload("pryde_plus_s1", "tg:42")
+    q = {"id": "q1", "from": {"id": 42}, "currency": "XTR", "total_amount": 250, "invoice_payload": pay}
+    assert passes.check_pre_checkout(q) is None
+    assert passes.check_pre_checkout({**q, "from": {"id": 43}}) is not None      # чужой аккаунт
+    assert passes.check_pre_checkout({**q, "total_amount": 1}) is not None       # подмена цены
+    msg = {"chat": {"id": 42}, "successful_payment": {"invoice_payload": pay, "total_amount": 250,
+                                                       "telegram_payment_charge_id": "ch_1"}}
+    assert passes.record_payment(msg) == "pryde_plus_s1"
+    assert passes.record_payment(msg) is None                                     # повторная доставка
+    with SL() as db:
+        assert len(db.execute(select(StarPayment)).scalars().all()) == 1
+        assert db.execute(select(PlayerPass)).scalar_one().source == "stars"
+    assert passes.check_pre_checkout({**q, "id": "q2"}) == "Пропуск уже активирован"
+
+
+def test_line_shop(monkeypatch):
+    import asyncio
+    from app import shop, bot
+    from app.db import LineOrder
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(shop, "SessionLocal", SL)
+    monkeypatch.setattr(shop, "ADMIN_IDS", {"tg:1"})
+    monkeypatch.setattr(shop, "PAYMENT_JAR_URL", "https://send.monobank.ua/jar/test")
+    monkeypatch.setattr(bot, "BOT_TOKEN", "1:x")
+    sent = []
+
+    async def fake_tg(method, payload):
+        sent.append((method, payload)); return {"ok": True, "result": {"message_id": 1}}
+    monkeypatch.setattr(bot, "tg", fake_tg)
+    run = asyncio.run
+    assert run(shop.handle_text(42, {}, "/buy"))
+    assert [b[0]["callback_data"] for b in sent[0][1]["reply_markup"]["inline_keyboard"]][:4] == ["buy:50", "buy:100", "buy:250", "buy:500"]
+    assert "50 грн → 100 ЛАЙН" in sent[0][1]["reply_markup"]["inline_keyboard"][0][0]["text"]
+    # своя сумма
+    run(shop.handle_callback({"id": "c1", "from": {"id": 42}, "message": {"chat": {"id": 42}}, "data": "buy:custom"}))
+    assert run(shop.handle_text(42, {"username": "vasya"}, "300"))
+    with SL() as db:
+        o = db.execute(select(LineOrder)).scalar_one()
+        assert (o.uah, Decimal(o.amount), o.status, o.player_id) == (300, Decimal(600), "created", "tg:42")
+    order_msg = [p for m, p in sent if m == "sendMessage" and "Заказ №1" in p.get("text", "")][0]
+    assert order_msg["reply_markup"]["inline_keyboard"][0][0]["url"] == "https://send.monobank.ua/jar/test"
+    sent.clear()
+    # чужой игрок не может отметить оплату
+    run(shop.handle_callback({"id": "c2", "from": {"id": 43}, "message": {"chat": {"id": 43}}, "data": "paid:1"}))
+    assert sent[-1][1].get("text") == "Заказ не найден"
+    run(shop.handle_callback({"id": "c3", "from": {"id": 42}, "message": {"chat": {"id": 42}}, "data": "paid:1"}))
+    admin_msg = next(p for m, p in sent if m == "sendMessage" and p["chat_id"] == 1)
+    assert admin_msg["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "credit:1"
+    # не-админ не может зачислить
+    run(shop.handle_callback({"id": "c4", "from": {"id": 42}, "message": {"chat": {"id": 42}}, "data": "credit:1"}))
+    with SL() as db:
+        assert db.get(LineOrder, 1).status == "paid"
+    run(shop.handle_callback({"id": "c5", "from": {"id": 1}, "message": {"chat": {"id": 1}}, "data": "credit:1"}))
+    with SL() as db:
+        assert db.get(LineOrder, 1).status == "done"
+        from app.db import Balance
+        b = db.execute(select(Balance).where(Balance.player_id == "tg:42", Balance.currency == "line")).scalar_one()
+        assert Decimal(b.amount) == 600
+    assert any(p.get("chat_id") == 42 and "Зачислено 600" in p.get("text", "") for m, p in sent if m == "sendMessage")
+    # повторно зачислить нельзя
+    sent.clear()
+    run(shop.handle_callback({"id": "c6", "from": {"id": 1}, "message": {"chat": {"id": 1}}, "data": "credit:1"}))
+    assert "уже" in sent[-1][1].get("text", "")
+    # слишком маленькая сумма
+    sent.clear(); run(shop.create_order(42, {}, 5)); assert "от 10" in sent[0][1]["text"]

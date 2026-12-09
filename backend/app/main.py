@@ -21,6 +21,7 @@ from .streams import router as streams_router
 from .claims import router as claims_router
 from . import passes
 from .passes import router as passes_router
+from .shop import router as shop_router
 from .catalog import CATALOG
 from .db import Balance, Broadcast, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
 
@@ -46,6 +47,7 @@ app.include_router(bot_router)
 app.include_router(streams_router)
 app.include_router(claims_router)
 app.include_router(passes_router)
+app.include_router(shop_router)
 
 
 @app.exception_handler(eco.EconomyError)
@@ -134,7 +136,8 @@ def catalog():
     from . import bot
     from .claims import SUPPORT_URL
     support = SUPPORT_URL or (f"https://t.me/{bot.BOT_USERNAME}?start=support" if bot.BOT_USERNAME else "")
-    return {**CATALOG.raw, "support_url": support}
+    bot_url = f"https://t.me/{bot.BOT_USERNAME}" if bot.BOT_USERNAME else ""
+    return {**CATALOG.raw, "support_url": support, "buy_url": f"{bot_url}?start=buy" if bot_url else ""}
 
 
 @app.get("/api/state")
@@ -162,11 +165,6 @@ class BuyIn(BaseModel):
 @app.post("/api/items/{item_id}/buy")
 def buy(item_id: str, body: BuyIn, ident: Identity = Depends(current_identity)):
     return run(ident.id, lambda db, now: eco.buy_item(db, ident.id, item_id, body.qty, now), ident=ident)
-
-
-@app.post("/api/passes/{pass_id}/buy")
-def pass_buy(pass_id: str, ident: Identity = Depends(current_identity)):
-    return run(ident.id, lambda db, now: passes.buy(db, ident.id, pass_id, now), ident=ident)
 
 
 @app.post("/api/passes/{pass_id}/claim")
