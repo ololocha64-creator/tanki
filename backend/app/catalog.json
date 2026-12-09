@@ -182,6 +182,20 @@
       }
     },
     {
+      "id": "cert_rain",
+      "category": "certificates",
+      "name": "Сертификат «Rain»",
+      "image": "assets/cert_rain.webp",
+      "description": "Нужно 5 сертификатов, чтобы активировать контейнер «RyAdOvOi_Rain».",
+      "use": {
+        "type": "craft",
+        "cost": 5,
+        "result": "container_rain",
+        "result_qty": 1,
+        "label": "АКТИВИРОВАТЬ"
+      }
+    },
+    {
       "id": "container_kroha",
       "category": "containers",
       "name": "Контейнер «Кроха»",
@@ -313,6 +327,14 @@
           }
         ]
       }
+    },
+    {
+      "id": "container_rain",
+      "category": "containers",
+      "name": "Контейнер «RyAdOvOi_Rain»",
+      "image": "assets/container_rain.webp",
+      "description": "Активируется 5 сертификатами «Rain». Содержимое ожидает согласования с заказчиком.",
+      "use": null
     },
     {
       "id": "container_jikis",
@@ -721,5 +743,49 @@
       "min": 100
     }
   ],
-  "_exchange_comment": "exchange: give единиц from = get единиц to; min — минимальная сумма обмена. Сейчас 10 ПРАЙД = 1 ЗОЛОТО (100 = 10)."
+  "_exchange_comment": "exchange: give единиц from = get единиц to; min — минимальная сумма обмена. Сейчас 10 ПРАЙД = 1 ЗОЛОТО (100 = 10).",
+  "passes": [
+    {
+      "id": "pryde_plus_s1",
+      "name": "PRYDE+",
+      "price_stars": 199,
+      "unlock_every_hours": 24,
+      "description": "8 наград: одна открывается сразу после покупки, следующие — по одной в сутки.",
+      "rewards": [
+        {
+          "currency": "line",
+          "amount": "10"
+        },
+        {
+          "item": "cert_rain",
+          "qty": 1
+        },
+        {
+          "item": "container_kroha",
+          "qty": 1
+        },
+        {
+          "currency": "pride",
+          "amount": "1000"
+        },
+        {
+          "item": "cert_rain",
+          "qty": 1
+        },
+        {
+          "currency": "premium",
+          "amount": "100"
+        },
+        {
+          "item": "container_pride",
+          "qty": 1
+        },
+        {
+          "item": "cert_rain",
+          "qty": 3
+        }
+      ]
+    }
+  ],
+  "_passes_comment": "passes: платный пропуск за Telegram Stars. Награды открываются по одной каждые unlock_every_hours часов после покупки (первая сразу). Новый сезон — новый id."
 }

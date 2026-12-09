@@ -402,6 +402,10 @@
           </div>
         </div>
 
+        ${(d.passes || []).map((ps) => { const pd = (catalog.passes || []).find((x) => x.id === ps.id); return `
+          <div class="kv"><span>${esc(pd ? pd.name : ps.id)}</span><b>${ps.owned ? `активен · получено ${ps.claimed}/${pd.rewards.length}` : "нет"}</b></div>
+          ${ps.owned ? "" : `<button class="btn block" data-givepass="${ps.id}">🎟 ВЫДАТЬ ${esc(pd ? pd.name : ps.id)}</button>`}`; }).join("")}
+
         <div class="subtitle">СКЛАД</div>
         ${inv.length ? inv.map((i) => `<div class="kv"><span>${esc(i.name)}</span><b>×${d.inventory[i.id]}</b></div>`).join("") : `<div class="btn-note">Пусто</div>`}
 
@@ -430,6 +434,17 @@
       await openPlayer(pid, asset);
       if (pid === state.profile.id) await sync();
       loadPlayers($("#admin-q").value);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function givePass(passId) {
+    const pid = adminPlayer.player.id;
+    if (!(await ask("Выдать пропуск бесплатно этому игроку?"))) return;
+    try {
+      await api(`/admin/players/${encodeURIComponent(pid)}/pass`, { method: "POST", body: JSON.stringify({ pass_id: passId }) });
+      toast("Пропуск выдан");
+      await openPlayer(pid);
+      if (pid === state.profile.id) await sync();
     } catch (e) { toast(e.message, true); }
   }
 
@@ -744,6 +759,87 @@
     if (tg && tg.openTelegramLink && url.startsWith("https://t.me/")) tg.openTelegramLink(url); else window.open(url, "_blank");
   }
 
+
+  // ---------- PRYDE+ ----------
+  const passDef = () => (catalog.passes || [])[0];
+  const passSt = () => { const d = passDef(); return d && (state.passes || []).find((x) => x.id === d.id); };
+  function renderPassBadge() {
+    const st = passSt(), btn = $("#btn-pass");
+    if (!btn) return;
+    if (!passDef()) { btn.classList.add("hidden"); return; }
+    const n = st && st.owned ? Math.max(0, st.available - st.claimed) : 0;
+    btn.classList.toggle("has-badge", n > 0); btn.dataset.badge = n || "";
+  }
+  function untilText(iso) {
+    const ms = new Date(iso) - Date.now();
+    if (ms <= 0) return "уже доступна";
+    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+    return h ? `через ${h} ч ${m} мин` : `через ${m} мин`;
+  }
+  function renderPass() {
+    const d = passDef(), st = passSt() || { owned: false, claimed: 0, available: 0 };
+    if (!d) return;
+    const n = d.rewards.length;
+    const ready = st.owned ? st.available - st.claimed : 0;
+    let status, action;
+    if (!st.owned) {
+      status = `${n} наград · первая сразу, дальше по одной в сутки`;
+      action = `<button class="btn block" id="pass-buy">КУПИТЬ ЗА ${d.price_stars} ⭐</button>`;
+    } else if (st.claimed >= n) {
+      status = "Все награды получены 🎉"; action = "";
+    } else {
+      status = ready > 0 ? `Готово к получению: ${ready}` : `Следующая награда ${untilText(st.next_unlock_at)}`;
+      action = `<button class="btn block" id="pass-claim" ${ready > 0 ? "" : "disabled"}>ЗАБРАТЬ НАГРАДУ · ДЕНЬ ${st.claimed + 1}</button>`;
+    }
+    $("#pass-body").innerHTML = `
+      <div class="pass-hero frame">
+        <div class="t">PRYDE+</div>
+        <p>${esc(d.description || "")}</p>
+        ${action}
+        <div class="st">${status}</div>
+      </div>
+      <div class="pass-grid">${d.rewards.map((r, i) => {
+        const x = dropInfo(r);
+        const cls = !st.owned ? "locked" : i < st.claimed ? "done" : i < st.available ? "ready" : "locked";
+        const stt = cls === "done" ? "✓ получено" : cls === "ready" ? "доступно" : "🔒";
+        return `<div class="prw frame ${cls}"><span class="day">ДЕНЬ ${i + 1}</span>${icon(x.image)}<span class="lb">${esc(x.label)}</span><span class="stt">${stt}</span></div>`;
+      }).join("")}</div>`;
+    const buy = $("#pass-buy"); if (buy) buy.onclick = buyPass;
+    const cl = $("#pass-claim"); if (cl) cl.onclick = claimPass;
+  }
+  function openPass() { $("#pass").classList.remove("hidden"); renderPass(); }
+
+  async function buyPass() {
+    const d = passDef();
+    if (!(tg && tg.openInvoice && tg.initData)) return toast("Покупка доступна в Telegram", true);
+    try {
+      const { link } = await api(`/passes/${d.id}/invoice`, { method: "POST" });
+      tg.openInvoice(link, async (status) => {
+        if (status === "paid") {
+          toast("Оплата прошла! Активируем PRYDE+…");
+          for (let i = 0; i < 10; i++) {          // ждём, пока бот подтвердит платёж
+            await new Promise((r) => setTimeout(r, 1500));
+            await sync();
+            if ((passSt() || {}).owned) break;
+          }
+          renderPass();
+          if ((passSt() || {}).owned) { toast(`${d.name} активирован!`); tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success"); }
+        } else if (status === "failed") toast("Оплата не прошла", true);
+      });
+    } catch (e) { toast(e.message, true); }
+  }
+  async function claimPass() {
+    const d = passDef();
+    try {
+      state = await api(`/passes/${d.id}/claim`, { method: "POST" });
+      syncedAt = Date.now(); renderAll(); renderPass();
+      const r = state.result;
+      const isCur = catalog.currencies.some((c) => c.name === r.name);
+      toast(`Получено: ${isCur ? fmt(r.amount) + " " + r.name : (Number(r.amount) > 1 ? r.amount + " × " : "") + r.name}`);
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+    } catch (e) { toast(e.message, true); }
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -774,6 +870,8 @@
       const r = (catalog.exchange || []).find((x) => x.from === cc.dataset.cur || x.to === cc.dataset.cur);
       return openExchange(r ? r.from : "pride");
     }
+    const gp = e.target.closest("[data-givepass]");
+    if (gp) return givePass(gp.dataset.givepass);
     const cl = e.target.closest("[data-claim]");
     if (cl) return createClaim(cl.dataset.claim);
     const cd = e.target.closest("[data-cdone]");
@@ -807,6 +905,7 @@
   $("#btn-admin").addEventListener("click", openAdmin);
   $("#btn-top").addEventListener("click", openTop);
   $("#btn-streams").addEventListener("click", openStreams);
+  $("#btn-pass").addEventListener("click", openPass);
   $("#btn-exchange").addEventListener("click", () => openExchange("pride"));
   $("#btn-support").addEventListener("click", openSupport);
   $("#case-skip").addEventListener("click", () => caseFinish && caseFinish());
@@ -814,7 +913,8 @@
   $("#admin-q").addEventListener("input", (e) => { clearTimeout(adminTimer); adminTimer = setTimeout(() => loadPlayers(e.target.value), 300); });
 
   function renderAll() {
-    renderProfile(); renderTanks(); tickCurrencies();
+    renderProfile(); renderTanks(); tickCurrencies(); renderPassBadge();
+    if (!$("#pass").classList.contains("hidden")) renderPass();
     if (!$("#storage").classList.contains("hidden")) renderStorage();
   }
 

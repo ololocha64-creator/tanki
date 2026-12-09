@@ -19,6 +19,8 @@ from .leaderboard import leaderboard as build_leaderboard
 from .bot import router as bot_router, setup_bot
 from .streams import router as streams_router
 from .claims import router as claims_router
+from . import passes
+from .passes import router as passes_router
 from .catalog import CATALOG
 from .db import Balance, Broadcast, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
 
@@ -43,6 +45,7 @@ app = FastAPI(title="Tank Economy", lifespan=lifespan)
 app.include_router(bot_router)
 app.include_router(streams_router)
 app.include_router(claims_router)
+app.include_router(passes_router)
 
 
 @app.exception_handler(eco.EconomyError)
@@ -90,7 +93,7 @@ def build_state(db, player_id: str, now) -> dict:
     } for u in db.execute(select(UpgradeLog).where(UpgradeLog.player_id == player_id)
                           .order_by(UpgradeLog.id.desc()).limit(50)).scalars()]
 
-    return {"server_time": now.isoformat() + "Z", "balances": balances,
+    return {"server_time": now.isoformat() + "Z", "balances": balances, "passes": passes.pass_status(db, player_id, now),
             "tanks": tanks, "inventory": inventory, "upgrades": upgrades}
 
 
@@ -153,6 +156,11 @@ class BuyIn(BaseModel):
 @app.post("/api/items/{item_id}/buy")
 def buy(item_id: str, body: BuyIn, ident: Identity = Depends(current_identity)):
     return run(ident.id, lambda db, now: eco.buy_item(db, ident.id, item_id, body.qty, now), ident=ident)
+
+
+@app.post("/api/passes/{pass_id}/claim")
+def pass_claim(pass_id: str, ident: Identity = Depends(current_identity)):
+    return run(ident.id, lambda db, now: passes.claim(db, ident.id, pass_id, now), ident=ident)
 
 
 class ExchangeIn(BaseModel):

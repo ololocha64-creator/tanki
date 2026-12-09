@@ -41,6 +41,7 @@ class Catalog:
     starter: dict = field(default_factory=dict)
     streams: dict[str, dict] = field(default_factory=dict)
     exchange: dict[tuple, dict] = field(default_factory=dict)
+    passes: dict[str, dict] = field(default_factory=dict)
 
 
 def rarity(chance) -> str:
@@ -119,6 +120,13 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
 
     cat.streams = {st["id"]: st for st in raw.get("streams", [])}
     cat.exchange = {(e["from"], e["to"]): e for e in raw.get("exchange", [])}
+    cat.passes = {ps["id"]: ps for ps in raw.get("passes", [])}
+    for ps in cat.passes.values():
+        if int(ps["price_stars"]) < 1 or not ps.get("rewards"):
+            raise ValueError(f"Пропуск {ps['id']}: нет цены или наград")
+        for r in ps["rewards"]:
+            if ("item" in r and r["item"] not in cat.items) or ("currency" in r and r["currency"] not in cat.currencies):
+                raise ValueError(f"Пропуск {ps['id']}: неизвестная награда {r}")
     for (f, t), e in cat.exchange.items():
         if f not in cat.currencies or t not in cat.currencies or int(e["give"]) < 1 or int(e["get"]) < 1:
             raise ValueError(f"Неверное правило обмена {f}->{t}")

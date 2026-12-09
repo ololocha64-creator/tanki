@@ -162,6 +162,30 @@ class SupportLink(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class PlayerPass(Base):
+    """Купленный (или выданный админом) пропуск и сколько наград из него уже забрано."""
+    __tablename__ = "player_passes"
+    __table_args__ = (UniqueConstraint("player_id", "pass_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    pass_id: Mapped[str] = mapped_column(String(64))
+    purchased_at: Mapped[datetime] = mapped_column(DateTime)
+    claimed: Mapped[int] = mapped_column(Integer, default=0)
+    source: Mapped[str] = mapped_column(String(32))            # stars | admin:<id>
+    charge_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class StarPayment(Base):
+    """Платёж Telegram Stars. charge_id уникален — повторная доставка обновления не выдаст товар дважды."""
+    __tablename__ = "star_payments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    charge_id: Mapped[str] = mapped_column(String(128), unique=True)
+    player_id: Mapped[str] = mapped_column(String(64), index=True)
+    payload: Mapped[str] = mapped_column(String(128))
+    amount: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _add_missing_columns()

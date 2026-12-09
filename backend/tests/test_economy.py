@@ -213,7 +213,7 @@ def test_buy_pride_certificates_and_craft_container(db):
 
 def test_all_certificates_in_catalog():
     ids = {i["id"] for i in CATALOG.raw["items"] if i["category"] == "certificates"}
-    assert ids == {"cert_hangar", "cert_box", "cert_opxuge9l", "cert_pride", "cert_hawk", "cert_jikis", "cert_pass",
+    assert ids == {"cert_hangar", "cert_box", "cert_opxuge9l", "cert_pride", "cert_hawk", "cert_jikis", "cert_pass", "cert_rain",
                    *{f"cert_tier_{n}" for n in range(5, 11)}}
 
 
@@ -399,3 +399,61 @@ def test_support_relay(monkeypatch):
     # ответ без reply — подсказка админу
     asyncio.run(support.from_admin({"chat": {"id": 1}, "message_id": 56, "text": "привет"}))
     assert sent[0][1]["chat_id"] == 1 and "Reply" in sent[0][1]["text"]
+
+
+def test_rain_items_and_pass_rewards():
+    assert CATALOG.items["cert_rain"]["use"] == {"type": "craft", "cost": 5, "result": "container_rain",
+                                                 "result_qty": 1, "label": "АКТИВИРОВАТЬ"}
+    ps = CATALOG.passes["pryde_plus_s1"]
+    assert ps["name"] == "PRYDE+" and ps["price_stars"] == 199
+    got = [(r.get("item") or r["currency"], r.get("qty") or r.get("amount")) for r in ps["rewards"]]
+    assert got == [("line", "10"), ("cert_rain", 1), ("container_kroha", 1), ("pride", "1000"),
+                   ("cert_rain", 1), ("premium", "100"), ("container_pride", 1), ("cert_rain", 3)]
+
+
+def test_pass_flow(db):
+    from app import passes
+    with pytest.raises(eco.EconomyError):
+        passes.claim(db, PID, "pryde_plus_s1", T0)                    # не куплен
+    passes.activate(db, PID, "pryde_plus_s1", T0, "admin:test")
+    with pytest.raises(eco.EconomyError):
+        passes.activate(db, PID, "pryde_plus_s1", T0, "admin:test")    # дважды нельзя
+    r = passes.claim(db, PID, "pryde_plus_s1", T0)                     # день 1 — сразу
+    assert r["name"] == "ЛАЙН" and bal(db) == 10
+    with pytest.raises(eco.EconomyError) as e:
+        passes.claim(db, PID, "pryde_plus_s1", T0 + timedelta(hours=23))
+    assert e.value.code == "pass_locked"
+    passes.claim(db, PID, "pryde_plus_s1", T0 + timedelta(hours=24))  # день 2
+    assert eco._item_qty(db, PID, "cert_rain") == 1
+    # пропустил неделю — можно забрать всё накопленное по одной
+    for _ in range(6):
+        passes.claim(db, PID, "pryde_plus_s1", T0 + timedelta(days=10))
+    assert eco._item_qty(db, PID, "cert_rain") == 5 and bal(db, "pride") == 1000 and bal(db, "premium") == 100
+    assert eco._item_qty(db, PID, "container_kroha") == 1 and eco._item_qty(db, PID, "container_pride") == 1
+    with pytest.raises(eco.EconomyError) as e:
+        passes.claim(db, PID, "pryde_plus_s1", T0 + timedelta(days=30))
+    assert e.value.code == "pass_done"
+    eco.use_item(db, PID, "cert_rain", T0)                             # 5 Rain -> контейнер
+    assert eco._item_qty(db, PID, "container_rain") == 1
+
+
+def test_stars_payment(monkeypatch):
+    from app import passes
+    from app.db import PlayerPass, StarPayment
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(passes, "SessionLocal", SL)
+    pay = passes.make_payload("pryde_plus_s1", "tg:42")
+    q = {"id": "q1", "from": {"id": 42}, "currency": "XTR", "total_amount": 199, "invoice_payload": pay}
+    assert passes.check_pre_checkout(q) is None
+    assert passes.check_pre_checkout({**q, "from": {"id": 43}}) is not None      # чужой аккаунт
+    assert passes.check_pre_checkout({**q, "total_amount": 1}) is not None       # подмена цены
+    msg = {"chat": {"id": 42}, "successful_payment": {"invoice_payload": pay, "total_amount": 199,
+                                                       "telegram_payment_charge_id": "ch_1"}}
+    assert passes.record_payment(msg) == "pryde_plus_s1"
+    assert passes.record_payment(msg) is None                                     # повторная доставка
+    with SL() as db:
+        assert len(db.execute(select(StarPayment)).scalars().all()) == 1
+        assert db.execute(select(PlayerPass)).scalar_one().source == "stars"
+    assert passes.check_pre_checkout({**q, "id": "q2"}) == "Пропуск уже активирован"

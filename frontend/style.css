@@ -450,3 +450,36 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   .cur .val { font-size: 12px; }
   .menu-row .icon-btn span { font-size: 8px; }
 }
+
+/* ---------- PRYDE+ ---------- */
+.bottombar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn-storage { font-size: 15px; letter-spacing: .14em; }
+.btn-pass { position: relative; color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.4);
+  background: linear-gradient(180deg, #3ee08f 0%, #17a463 45%, #0b6b3f 100%);
+  box-shadow: 0 4px 0 #064326, 0 10px 24px rgba(0,0,0,.6), inset 0 2px 0 rgba(255,255,255,.45), inset 0 -3px 6px rgba(0,60,30,.5); }
+.btn-pass:active { box-shadow: 0 1px 0 #064326, 0 5px 12px rgba(0,0,0,.6); }
+.plus-star { color: var(--gold-1); font-size: 18px; text-shadow: 0 0 8px rgba(255,210,110,.8); }
+.btn-pass.has-badge::after { content: attr(data-badge); position: absolute; top: -6px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 10px; background: var(--red); color: #fff; font-size: 11px; font-weight: 900; letter-spacing: 0; display: grid; place-items: center;
+  box-shadow: 0 0 0 2px #0d1117; animation: pulse 1.2s infinite; }
+
+.pass-body { flex: 1; overflow-y: auto; padding: 12px 12px calc(24px + var(--safe-b)); display: grid; gap: 12px; align-content: start; }
+.pass-hero { padding: 16px 14px; text-align: center; background: radial-gradient(120% 120% at 50% 0%, rgba(23,164,99,.45), rgba(14,18,23,.96) 70%); }
+.pass-hero .t { font-size: 28px; font-weight: 900; letter-spacing: .12em;
+  background: linear-gradient(180deg, #fff3c4, var(--gold-2)); -webkit-background-clip: text; color: transparent; }
+.pass-hero p { margin: 4px 0 12px; color: #c3cbd6; font-size: 13px; }
+.pass-hero .st { font-size: 13px; color: #9fe6c2; font-weight: 700; margin-top: 8px; }
+.pass-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.prw { position: relative; padding: 6px 4px 8px; text-align: center; border-radius: 10px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.prw .day { font-size: 9.5px; font-weight: 800; letter-spacing: .06em; color: var(--gold-1); }
+.prw .icon { width: 100%; height: 50px; }
+.prw .icon .star-ph svg { width: 40%; }
+.prw .lb { font-size: 10px; font-weight: 700; line-height: 1.15; min-height: 23px; display: grid; place-items: center; }
+.prw .stt { font-size: 10px; font-weight: 800; }
+.prw.done { opacity: .5; }
+.prw.done .stt { color: var(--green); }
+.prw.ready { box-shadow: inset 0 0 0 1.5px var(--green), 0 0 16px rgba(62,224,143,.35); }
+.prw.ready .stt { color: var(--green); }
+.prw.locked .icon, .prw.locked .lb { filter: grayscale(.6) brightness(.7); }
+.prw.locked .stt { color: var(--muted); }
+.pass-claim { position: sticky; bottom: 0; }
