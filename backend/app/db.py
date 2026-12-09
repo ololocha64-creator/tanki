@@ -200,6 +200,17 @@ class LineOrder(Base):
     resolved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class ManualDonation(Base):
+    """Донат, пришедший мимо игры (стрим, перевод) — админ записывает вручную."""
+    __tablename__ = "manual_donations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    uah: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _add_missing_columns()

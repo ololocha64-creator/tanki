@@ -22,6 +22,8 @@ from .claims import router as claims_router
 from . import passes
 from .passes import router as passes_router
 from .shop import router as shop_router
+from . import donations
+from .donations import router as donations_router
 from .catalog import CATALOG
 from .db import Balance, Broadcast, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
 
@@ -48,6 +50,7 @@ app.include_router(streams_router)
 app.include_router(claims_router)
 app.include_router(passes_router)
 app.include_router(shop_router)
+app.include_router(donations_router)
 
 
 @app.exception_handler(eco.EconomyError)
@@ -296,16 +299,31 @@ def _player_row(p: Player, balances: dict) -> dict:
 
 
 @app.get("/api/admin/players")
-def admin_players(q: str = "", admin: str = Depends(require_admin)):
+def admin_players(q: str = "", sort: str = "recent", admin: str = Depends(require_admin)):
     with SessionLocal() as db:
-        players = prof.search_players(db, q)
+        if sort == "donate" and not q:
+            t = donations.totals(db)
+            ranked = sorted(t, key=lambda pid: (-t[pid]["uah"], -t[pid]["stars"]))[:100]
+            found = {p.id: p for p in db.execute(select(Player).where(Player.id.in_(ranked))).scalars()}
+            players = [found[i] for i in ranked if i in found]
+        else:
+            players = prof.search_players(db, q)
+            if sort == "donate":
+                t = donations.totals(db, [p.id for p in players])
+                players.sort(key=lambda p: (-t[p.id]["uah"], -t[p.id]["stars"]) if p.id in t else (0, 0))
         ids = [p.id for p in players]
         bal: dict[str, dict] = {i: {} for i in ids}
         if ids:
             for b in db.execute(select(Balance).where(Balance.player_id.in_(ids))).scalars():
                 bal[b.player_id][b.currency] = s(b.amount)
         total = db.query(Player).count()
-        return {"total": total, "players": [_player_row(p, bal[p.id]) for p in players]}
+        don = donations.totals(db, ids) if ids else {}
+        rows = []
+        for p in players:
+            r = _player_row(p, bal[p.id])
+            r["donated"] = don.get(p.id, {"uah": 0, "stars": 0, "count": 0})
+            rows.append(r)
+        return {"total": total, "players": rows}
 
 
 @app.get("/api/admin/players/{player_id}")
@@ -315,6 +333,8 @@ def admin_player(player_id: str, admin: str = Depends(require_admin)):
         p = db.get(Player, player_id)
         state["player"] = _player_row(p, state["balances"])
         state["nickname_history"] = prof.nickname_history(db, player_id)
+        state["donated"] = donations.totals(db, [player_id]).get(player_id, {"uah": 0, "stars": 0, "count": 0})
+        state["donations"] = donations.history(db, player_id)
     return state
 
 

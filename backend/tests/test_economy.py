@@ -565,3 +565,34 @@ def test_admin_tanks_pass_and_take(monkeypatch):
         c.post("/api/admin/players/dev:p1/pass", headers=boss, json={"pass_id": "pryde_plus_s1"})
         r = c.post("/api/admin/players/dev:p1/pass/revoke", headers=boss, json={"pass_id": "pryde_plus_s1"})
         assert r.json()["passes"][0]["owned"] is False
+
+
+def test_donation_counter(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main, auth, streams, claims, donations
+    from app.db import LineOrder, StarPayment
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    for m in (main, streams, claims, donations):
+        monkeypatch.setattr(m, "SessionLocal", SL)
+    monkeypatch.setattr(main, "init_db", lambda: Base.metadata.create_all(engine))
+    monkeypatch.setattr(auth, "ADMIN_IDS", {"dev:boss"})
+    boss = {"X-Player-Id": "boss"}
+    with TestClient(main.app) as c:
+        for u in ("boss", "a", "b"):
+            c.get("/api/state", headers={"X-Player-Id": u})
+        with SL() as db, db.begin():
+            db.add(LineOrder(player_id="dev:a", uah=100, amount=Decimal(200), status="done", created_at=T0, resolved_at=T0))
+            db.add(LineOrder(player_id="dev:a", uah=500, amount=Decimal(1000), status="paid", created_at=T0))   # не зачислен — не считается
+            db.add(StarPayment(charge_id="x1", player_id="dev:b", payload="p", amount=250, created_at=T0))
+        r = c.post("/api/admin/players/dev:b/donations", headers=boss, json={"uah": 300, "note": "донат на стриме"})
+        assert r.json()["donated"] == {"uah": 300, "stars": 250, "count": 2}
+        assert {h["kind"] for h in r.json()["donations"]} == {"manual", "stars"}
+        s = c.get("/api/admin/donations", headers=boss).json()
+        assert (s["uah"], s["stars"], s["donors"]) == (400, 250, 2) and s["top"][0]["id"] == "dev:b"
+        lst = c.get("/api/admin/players", headers=boss, params={"sort": "donate"}).json()["players"]
+        assert [p["id"] for p in lst][:2] == ["dev:b", "dev:a"] and lst[1]["donated"]["uah"] == 100
+        mid = next(h["id"] for h in r.json()["donations"] if h["kind"] == "manual")
+        r = c.post(f"/api/admin/donations/{mid}/delete", headers=boss)
+        assert r.json()["donated"]["uah"] == 0
+        assert c.get("/api/admin/donations", headers={"X-Player-Id": "a"}).status_code == 403

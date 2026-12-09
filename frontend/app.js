@@ -349,9 +349,11 @@
   };
   const dt = (iso) => new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-  let adminTimer = null, adminPlayer = null;
+  let adminTimer = null, adminPlayer = null, playersSort = "recent";
+  const donLabel = (d) => !d ? "" : [d.uah ? `${fmt(d.uah)} грн` : "", d.stars ? `${fmt(d.stars)} ⭐` : ""].filter(Boolean).join(" · ");
   function openAdmin() {
     $("#admin").classList.remove("hidden");
+    loadAdminDonations();
     loadAdminOrders();
     loadAdminClaims();
     loadAdminStreams();
@@ -360,7 +362,7 @@
 
   async function loadPlayers(q) {
     try {
-      const d = await api(`/admin/players?q=${encodeURIComponent(q || "")}`);
+      const d = await api(`/admin/players?q=${encodeURIComponent(q || "")}&sort=${playersSort}`);
       $("#admin-total").textContent = `Игроков всего: ${d.total}${q ? ` · найдено: ${d.players.length}` : ""}`;
       const me = state.profile.id;
       $("#admin-list").innerHTML = d.players.length ? d.players.map((p) => `
@@ -368,7 +370,7 @@
           <span class="n ${p.nickname ? "" : "none"}">${esc(p.nickname || "без ника")}${p.id === me ? " · вы" : ""}</span>
           <span class="b">${catalog.currencies.map((c) => `${esc(c.name)} <b>${fmt(p.balances[c.id] || 0)}</b>`).join("<br>")}</span>
           <span class="sub">${p.tg_username ? "@" + esc(p.tg_username) + " · " : ""}${esc(p.first_name || "")} ${esc(p.id)}</span>
-          <span class="sub">${ago(p.last_seen_at)}</span>
+          <span class="sub">${ago(p.last_seen_at)}${donLabel(p.donated) ? ` · <b class="don">💰 ${donLabel(p.donated)}</b>` : ""}</span>
         </button>`).join("") : `<div class="empty-msg">Никого не найдено</div>`;
     } catch (e) { toast(e.message, true); }
   }
@@ -398,6 +400,16 @@
 
         <div class="subtitle">БАЛАНС</div>
         <div class="bal-grid">${cur}</div>
+
+        <div class="subtitle">ДОНАТ</div>
+        <div class="don-total frame"><span>Всего</span><b>${donLabel(d.donated) || "0 грн"}</b></div>
+        ${(d.donations || []).slice(0, 15).map((h) => `<div class="hist"><span>${h.uah ? fmt(h.uah) + " грн" : fmt(h.stars) + " ⭐"} · ${esc(h.note)}
+          ${h.kind === "manual" ? `<button class="chip danger mini-x" data-deldon="${h.id}">✕</button>` : ""}</span><span>${dt(h.at)}</span></div>`).join("")}
+        <div class="don-add">
+          <input id="don-uah" class="inp" inputmode="numeric" placeholder="Сумма, грн">
+          <input id="don-note" class="inp" maxlength="200" placeholder="Комментарий (необязательно)">
+          <button class="btn" id="don-add">＋ ЗАПИСАТЬ ДОНАТ</button>
+        </div>
 
         <div class="subtitle">ВАЛЮТЫ И ПРЕДМЕТЫ</div>
         <div class="grant">
@@ -990,7 +1002,42 @@
     try {
       await api(`/admin/orders/${id}/${credit ? "credit" : "reject"}`, { method: "POST" });
       toast(credit ? "Зачислено. Игроку пришло уведомление" : "Заказ отклонён");
-      loadAdminOrders(); loadPlayers($("#admin-q").value);
+      loadAdminOrders(); loadAdminDonations(); loadPlayers($("#admin-q").value);
+    } catch (e) { toast(e.message, true); }
+  }
+
+
+  // ---------- админ: донаты ----------
+  async function loadAdminDonations() {
+    try {
+      const d = await api("/admin/donations");
+      $("#admin-donations").innerHTML = `
+        <div class="claims-head"><span class="subtitle" style="margin:0">ДОНАТЫ</span></div>
+        <div class="don-sum">
+          <div class="frame"><b>${fmt(d.uah)}</b><span>грн</span></div>
+          <div class="frame"><b>${fmt(d.stars)}</b><span>⭐ Stars</span></div>
+          <div class="frame"><b>${d.donors}</b><span>донатеров</span></div>
+        </div>
+        ${d.top.length ? d.top.slice(0, 5).map((t, i) => `
+          <button class="kv link-row" data-player="${esc(t.id)}"><span>${["🥇", "🥈", "🥉"][i] || `${i + 1}.`} ${esc(t.nickname || "без ника")}${t.tg_username ? ` <span class="btn-note">@${esc(t.tg_username)}</span>` : ""}</span>
+          <b>${donLabel(t)}</b></button>`).join("") : `<div class="btn-note" style="padding:4px 2px">Донатов пока нет</div>`}`;
+    } catch (e) { /* не админ */ }
+  }
+  async function addDonation() {
+    const pid = adminPlayer.player.id;
+    const uah = parseInt(($("#don-uah").value || "").replace(/\D/g, ""), 10);
+    if (!uah) return toast("Введите сумму в гривнах", true);
+    try {
+      await api(`/admin/players/${encodeURIComponent(pid)}/donations`, { method: "POST", body: JSON.stringify({ uah, note: $("#don-note").value || null }) });
+      toast(`Записано: ${fmt(uah)} грн`);
+      await openPlayer(pid); loadAdminDonations(); loadPlayers($("#admin-q").value);
+    } catch (e) { toast(e.message, true); }
+  }
+  async function delDonation(id) {
+    if (!(await ask("Удалить эту запись о донате?"))) return;
+    try {
+      await api(`/admin/donations/${id}/delete`, { method: "POST" });
+      await openPlayer(adminPlayer.player.id); loadAdminDonations(); loadPlayers($("#admin-q").value);
     } catch (e) { toast(e.message, true); }
   }
 
@@ -1029,6 +1076,11 @@
       const r = (catalog.exchange || []).find((x) => x.from === cc.dataset.cur || x.to === cc.dataset.cur);
       return openExchange(r ? r.from : "pride");
     }
+    if (e.target.closest("#don-add")) return addDonation();
+    const dd = e.target.closest("[data-deldon]");
+    if (dd) return delDonation(Number(dd.dataset.deldon));
+    const ps = e.target.closest("[data-psort]");
+    if (ps) { playersSort = ps.dataset.psort; document.querySelectorAll("[data-psort]").forEach((b) => b.classList.toggle("on", b === ps)); return loadPlayers($("#admin-q").value); }
     const oc = e.target.closest("[data-ocredit]");
     if (oc) return resolveOrder(Number(oc.dataset.ocredit), true);
     const orj = e.target.closest("[data-oreject]");
