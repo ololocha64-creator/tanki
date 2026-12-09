@@ -18,6 +18,7 @@ from . import profile as prof
 from .leaderboard import leaderboard as build_leaderboard
 from .bot import router as bot_router, setup_bot
 from .streams import router as streams_router
+from .claims import router as claims_router
 from .catalog import CATALOG
 from .db import Balance, Broadcast, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
 
@@ -41,6 +42,7 @@ app = FastAPI(title="Tank Economy", lifespan=lifespan)
 
 app.include_router(bot_router)
 app.include_router(streams_router)
+app.include_router(claims_router)
 
 
 @app.exception_handler(eco.EconomyError)

@@ -193,6 +193,8 @@ def use_item(db: Session, player_id: str, item_id: str, now: datetime, cat: Cata
         return {"crafted": result, "qty": rq, "spent": cost, "name": cat.items[result]["name"]}
     if use.get("type") == "open":
         return open_container(db, player_id, item_id, now, cat)
+    if use.get("type") == "claim":
+        raise EconomyError("use_claim", "Этот приз выдаётся через заявку в поддержку", 409)
     raise EconomyError("use_not_implemented", "Тип использования не поддерживается", 501)
 
 

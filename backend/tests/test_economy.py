@@ -115,9 +115,9 @@ def test_basic_tanks_not_upgradable(db):
 
 
 def test_certificate_use_not_invented(db):
-    eco.change_item(db, PID, "cert_pass", 1, "grant", "test", T0)
+    eco.change_item(db, PID, "cert_tier_8", 1, "grant", "test", T0)
     with pytest.raises(eco.EconomyError) as e:
-        eco.use_item(db, PID, "cert_pass", T0)
+        eco.use_item(db, PID, "cert_tier_8", T0)
     assert e.value.code == "use_not_configured"
 
 
@@ -203,6 +203,8 @@ def test_api_smoke(tmp_path, monkeypatch):
     from app import streams
     monkeypatch.setattr(main, "SessionLocal", SL)
     monkeypatch.setattr(streams, "SessionLocal", SL)
+    from app import claims
+    monkeypatch.setattr(claims, "SessionLocal", SL)
     monkeypatch.setattr(main, "init_db", lambda: Base.metadata.create_all(engine))
     from app import auth
     monkeypatch.setattr(auth, "ADMIN_TOKEN", "secret")
@@ -282,6 +284,25 @@ def test_api_smoke(tmp_path, monkeypatch):
         # --- админ выдаёт контейнер ---
         r = c.post("/api/admin/grant", headers=boss, json={"player_id": "dev:u1", "asset": "container_jikis", "amount": "2"})
         assert r.json()["inventory"]["container_jikis"] == 2
+
+        # --- заявка на «Пас» ---
+        assert c.post("/api/claims", headers=h, json={"item_id": "cert_pass"}).status_code == 409   # нет пасса
+        c.post("/api/admin/grant", headers=boss, json={"player_id": "dev:u1", "asset": "cert_pass", "amount": "2"})
+        r = c.post("/api/claims", headers=h, json={"item_id": "cert_pass", "note": "JIKIS_fan"})
+        assert r.status_code == 200 and r.json()["claim"]["status"] == "pending"
+        cid1 = r.json()["claim"]["id"]
+        cid2 = c.post("/api/claims", headers=h, json={"item_id": "cert_pass"}).json()["claim"]["id"]
+        assert c.get("/api/state", headers=h).json()["inventory"]["cert_pass"] == 0
+        assert c.post("/api/claims", headers=h, json={"item_id": "cert_hawk"}).status_code == 400
+        assert c.get("/api/admin/claims", headers=h).status_code == 403
+        lst = c.get("/api/admin/claims", headers=boss).json()
+        assert lst["pending"] == 2 and lst["claims"][1]["player_note"] == "JIKIS_fan" and lst["claims"][0]["player"]["nickname"] == "Новый"
+        assert c.post(f"/api/admin/claims/{cid1}/done", headers=boss, json={"note": "выдан"}).json()["claim"]["status"] == "done"
+        assert c.post(f"/api/admin/claims/{cid1}/done", headers=boss, json={}).status_code == 409    # повторно нельзя
+        c.post(f"/api/admin/claims/{cid2}/reject", headers=boss, json={})
+        assert c.get("/api/state", headers=h).json()["inventory"]["cert_pass"] == 1                  # вернули
+        mine = c.get("/api/claims", headers=h).json()["claims"]
+        assert [x["status"] for x in mine] == ["rejected", "done"]
 
 
 def test_broadcast_sending(monkeypatch):

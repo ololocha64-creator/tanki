@@ -138,6 +138,20 @@ class Broadcast(Base):
     failed: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class PrizeClaim(Base):
+    """Заявка на приз, который выдаётся вручную через поддержку (например, «Пас»)."""
+    __tablename__ = "prize_claims"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    item_id: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)   # pending | done | rejected
+    player_note: Mapped[str | None] = mapped_column(String(200), nullable=True)      # аккаунт, который указал игрок
+    admin_note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _add_missing_columns()

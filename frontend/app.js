@@ -211,6 +211,15 @@
         <div class="kv"><span>${esc(res.name)}</span><b>${Math.min(q, need)} / ${need}</b></div>
         <div class="progress"><i style="width:${pct}%"></i></div>
         <button class="btn block" data-use="${id}" ${ok ? "" : "disabled"}>${esc(it.use.label || "СОБРАТЬ")} ${esc(res.name.toUpperCase())}</button>`;
+    } else if (it.use && it.use.type === "claim") {
+      actions += `
+        <div class="subtitle">ПОЛУЧЕНИЕ</div>
+        <p class="btn-note">Сертификат обменивается через поддержку: админ уточнит ваш аккаунт и начислит приз туда.</p>
+        <input id="claim-note" class="inp" maxlength="200" placeholder="Ваш ник / ID аккаунта (необязательно)">
+        <div style="height:8px"></div>
+        <button class="btn block" data-claim="${id}" ${q > 0 ? "" : "disabled"}>${esc(it.use.label || "ПОЛУЧИТЬ")}</button>
+        <div id="claims-box"></div>`;
+      setTimeout(() => loadMyClaims(id), 0);
     } else if (it.use && it.use.type === "open") {
       actions += `
         <div style="height:12px"></div>
@@ -334,6 +343,7 @@
   let adminTimer = null, adminPlayer = null;
   function openAdmin() {
     $("#admin").classList.remove("hidden");
+    loadAdminClaims();
     loadAdminStreams();
     loadPlayers($("#admin-q").value);
   }
@@ -619,6 +629,67 @@
     catch (e) { toast(e.message, true); }
   }
 
+
+  // ---------- заявки на призы (Пас) ----------
+  const CLAIM_ST = { pending: "⏳ ждёт выдачи", done: "✅ выдан", rejected: "↩ отклонён, сертификат возвращён" };
+  async function loadMyClaims(itemId) {
+    try {
+      const d = await api("/claims");
+      const rows = d.claims.filter((c) => c.item_id === itemId);
+      const box = $("#claims-box");
+      if (!box) return;
+      box.innerHTML = (d.support_url ? `<div style="height:8px"></div><button class="btn block" data-url="${esc(d.support_url)}">💬 НАПИСАТЬ В ПОДДЕРЖКУ</button>` : "")
+        + (rows.length ? `<div class="subtitle">МОИ ЗАЯВКИ</div>` + rows.map((c) =>
+          `<div class="hist"><span>#${c.id} · ${CLAIM_ST[c.status]}${c.admin_note ? ` · ${esc(c.admin_note)}` : ""}</span><span>${dt(c.created_at)}</span></div>`).join("") : "");
+    } catch (_) {}
+  }
+  async function createClaim(itemId) {
+    const it = catalog.items.find((i) => i.id === itemId);
+    if (!(await ask(`Отправить заявку на «${it.name}»? Сертификат спишется со склада, админ свяжется с вами.`))) return;
+    try {
+      const r = await api("/claims", { method: "POST", body: JSON.stringify({ item_id: itemId, note: ($("#claim-note") || {}).value || null }) });
+      toast(`Заявка #${r.claim.id} отправлена. Админ напишет вам в Telegram`);
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      await sync();
+      openItem(itemId);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // админ: список заявок
+  let claimsFilter = "pending";
+  async function loadAdminClaims() {
+    try {
+      const d = await api(`/admin/claims?status=${claimsFilter}`);
+      $("#btn-admin").classList.toggle("has-badge", d.pending > 0);
+      $("#btn-admin").dataset.badge = d.pending || "";
+      $("#admin-claims").innerHTML = `
+        <div class="claims-head"><span class="subtitle" style="margin:0">ЗАЯВКИ ${d.pending ? `<span class="live-badge">${d.pending}</span>` : ""}</span>
+          <span class="chips">${[["pending", "ждут"], ["done", "выданы"], ["rejected", "отклонены"], ["all", "все"]].map(([k, n]) =>
+            `<button class="chip ${claimsFilter === k ? "on" : ""}" data-cfilter="${k}">${n}</button>`).join("")}</span></div>
+        ${d.claims.length ? d.claims.map((c) => {
+          const p = c.player || {};
+          const contact = p.tg_username ? `https://t.me/${p.tg_username}` : (p.id || "").startsWith("tg:") ? `tg://user?id=${p.id.slice(3)}` : "";
+          return `<div class="claim frame">
+            <div class="s-name">#${c.id} · ${esc(c.item_name)} <span class="btn-note">${CLAIM_ST[c.status]}</span></div>
+            <div class="btn-note">${esc(p.nickname || "без ника")}${p.tg_username ? " · @" + esc(p.tg_username) : ""} · ${esc(p.id || "")} · ${dt(c.created_at)}</div>
+            <div class="claim-acc">Аккаунт: <b>${esc(c.player_note || "не указан — уточните")}</b></div>
+            ${c.admin_note ? `<div class="btn-note">Комментарий: ${esc(c.admin_note)}</div>` : ""}
+            <div class="claim-btns">
+              ${contact ? `<button class="chip" data-url="${esc(contact)}">💬 Написать</button>` : ""}
+              ${c.status === "pending" ? `<button class="btn" data-cdone="${c.id}">✅ ВЫДАЛ</button><button class="btn red" data-crej="${c.id}">↩ ОТКЛОНИТЬ</button>` : ""}
+            </div></div>`;
+        }).join("") : `<div class="btn-note" style="padding:6px 2px">Заявок нет</div>`}`;
+    } catch (e) { /* не админ */ }
+  }
+  async function resolveClaim(id, done) {
+    if (!done && !(await ask("Отклонить заявку? Сертификат вернётся игроку."))) return;
+    try {
+      await api(`/admin/claims/${id}/${done ? "done" : "reject"}`, { method: "POST", body: "{}" });
+      toast(done ? "Отмечено: выдан. Игроку пришло уведомление" : "Заявка отклонена, сертификат возвращён");
+      loadAdminClaims();
+    } catch (e) { toast(e.message, true); }
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -640,6 +711,14 @@
     if (e.target.closest("[data-sheet-close]")) return closeSheet();
     const pl = e.target.closest("[data-player]");
     if (pl) return openPlayer(pl.dataset.player);
+    const cl = e.target.closest("[data-claim]");
+    if (cl) return createClaim(cl.dataset.claim);
+    const cd = e.target.closest("[data-cdone]");
+    if (cd) return resolveClaim(Number(cd.dataset.cdone), true);
+    const cr = e.target.closest("[data-crej]");
+    if (cr) return resolveClaim(Number(cr.dataset.crej), false);
+    const cf = e.target.closest("[data-cfilter]");
+    if (cf) { claimsFilter = cf.dataset.cfilter; return loadAdminClaims(); }
     const u = e.target.closest("[data-url]");
     if (u) return openUrl(u.dataset.url);
     const lv = e.target.closest("[data-live]");
@@ -696,6 +775,7 @@
     setInterval(tickCurrencies, 1000);
     setInterval(sync, 60000);
     checkLive(); setInterval(checkLive, 60000);
+    if (state.profile && state.profile.is_admin) { loadAdminClaims(); setInterval(loadAdminClaims, 60000); }
     document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
   }
   boot();

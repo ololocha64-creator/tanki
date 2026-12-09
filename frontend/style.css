@@ -374,3 +374,13 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #admin { overflow-y: auto; }
 #admin .admin-list { overflow: visible; }
 .chip.pick { font-size: 12px; }
+
+/* ---------- заявки ---------- */
+.claims-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 4px 2px; }
+.chip.on { background: linear-gradient(180deg, #ffd76a, #d9901a); color: #2a1700; }
+.claim { padding: 10px 12px; display: grid; gap: 4px; }
+.claim-acc { font-size: 13px; }
+.claim-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.claim-btns .btn { padding: 8px 10px; font-size: 12px; }
+.icon-btn.has-badge::after { content: attr(data-badge); position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 8px; background: var(--red); color: #fff; font-size: 10px; font-weight: 900; display: grid; place-items: center; }
