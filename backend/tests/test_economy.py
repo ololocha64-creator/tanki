@@ -616,3 +616,34 @@ def test_santa_milestone(db):
     assert r["reward"]["amount"] == "100" and r["bonus"] == []
     with pytest.raises(eco.EconomyError):
         eco.buy_item(db, PID, "container_santa", 1, T0)                         # не продаётся
+
+
+def test_withdraw_currency(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main, auth, streams, claims, donations
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    for m in (main, streams, claims, donations):
+        monkeypatch.setattr(m, "SessionLocal", SL)
+    monkeypatch.setattr(main, "init_db", lambda: Base.metadata.create_all(engine))
+    monkeypatch.setattr(auth, "ADMIN_IDS", {"dev:boss"})
+    boss, h = {"X-Player-Id": "boss"}, {"X-Player-Id": "p1"}
+    prem = next(c for c in CATALOG.raw["currencies"] if c["id"] == "premium")
+    assert prem["withdraw"]["min"] == 10080 and "1 минута" in prem["info"]
+    assert next(c for c in CATALOG.raw["currencies"] if c["id"] == "gold")["withdraw"]["min"] == 1250
+    with TestClient(main.app) as c:
+        c.get("/api/state", headers=boss); c.get("/api/state", headers=h)
+        c.post("/api/admin/grant", headers=boss, json={"player_id": "dev:p1", "asset": "premium", "amount": "12000"})
+        w = lambda cur, amt, note="Blitz_nick": c.post("/api/withdraw", headers=h, json={"currency": cur, "amount": amt, "note": note})
+        assert w("premium", 10079).status_code == 400                 # меньше минимума
+        assert w("premium", 10080, "").status_code == 400             # без аккаунта
+        assert w("line", 100).status_code == 400                      # лайны не выводятся
+        assert w("gold", 1250).status_code == 409                     # нет голды
+        r = w("premium", 10080)
+        assert r.status_code == 200 and r.json()["claim"]["item_name"] == "Вывод 10080 ПРЕМИУМ"
+        assert c.get("/api/state", headers=h).json()["balances"]["premium"] == "1920"
+        cid = r.json()["claim"]["id"]
+        lst = c.get("/api/admin/claims", headers=boss).json()
+        assert lst["claims"][0]["amount"] == "10080" and lst["claims"][0]["player_note"] == "Blitz_nick"
+        c.post(f"/api/admin/claims/{cid}/reject", headers=boss, json={})
+        assert c.get("/api/state", headers=h).json()["balances"]["premium"] == "12000"   # вернули

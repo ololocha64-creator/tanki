@@ -1065,6 +1065,73 @@
     }).join("");
   }
 
+
+  // ---------- окно валюты: пояснение и вывод ----------
+  function fmtMinutes(n) {
+    n = Math.floor(Number(n) || 0);
+    const d = Math.floor(n / 1440), h = Math.floor((n % 1440) / 60), m = n % 60;
+    return [d ? `${d} дн` : "", h ? `${h} ч` : "", m || (!d && !h) ? `${m} мин` : ""].filter(Boolean).join(" ");
+  }
+  function openCurrency(id) {
+    const c = catalog.currencies.find((x) => x.id === id);
+    const have = Math.floor(Number(state.balances[id] || 0));
+    const isMin = c.unit === "минут";
+    const w = c.withdraw;
+    const exch = (catalog.exchange || []).find((x) => x.to === id || x.from === id);
+    openSheet(`
+      ${icon(c.image, "hero cur-hero")}
+      <h3>${esc(c.name)}</h3>
+      ${c.info ? `<p>${esc(c.info)}</p>` : ""}
+      <div class="kv"><span>На балансе</span><b>${fmt(state.balances[id] || 0, 2)}${isMin ? ` <span class="btn-note">≈ ${fmtMinutes(have)}</span>` : ""}</b></div>
+      ${exch ? `<div style="height:10px"></div><button class="btn block" data-exopen="${esc(exch.from)}">💱 ОБМЕН ${esc(curName(exch.from))} → ${esc(curName(exch.to))}</button>` : ""}
+      ${w ? `
+        <div class="subtitle">ВЫВОД НА ИГРОВОЙ АККАУНТ</div>
+        <div class="kv"><span>Минимум</span><b>${fmt(w.min)}${isMin ? ` <span class="btn-note">= ${fmtMinutes(w.min)}</span>` : ""}</b></div>
+        <input id="wd-amount" class="inp" inputmode="numeric" placeholder="Сколько вывести (от ${w.min})" value="${have >= w.min ? have : ""}">
+        <div id="wd-hint" class="btn-note" style="margin:4px 2px 8px"></div>
+        <input id="wd-note" class="inp" maxlength="200" placeholder="Ваш игровой ник или ID">
+        <div id="wd-err" class="err-text"></div>
+        <button class="btn block" id="wd-go" data-wdcur="${esc(id)}" ${have >= w.min ? "" : "disabled"}>ВЫВЕСТИ</button>
+        ${have >= w.min ? "" : `<p class="btn-note" style="text-align:center">Нужно ещё ${fmt(w.min - have)} ${esc(c.name)}${isMin ? ` (${fmtMinutes(w.min - have)})` : ""}</p>`}
+        <p class="btn-note">После заявки ${esc(c.name)} спишутся с баланса. Администратор начислит их на ваш аккаунт; если заявку отклонят — вернутся.</p>
+        <div id="wd-claims"></div>` : ""}`);
+    if (w) {
+      const upd = () => {
+        const a = parseInt($("#wd-amount").value, 10) || 0;
+        $("#wd-hint").textContent = isMin && a ? `= ${fmtMinutes(a)} премиума` : "";
+        let err = "";
+        if (a && a < w.min) err = `Минимум ${w.min}`;
+        else if (a > have) err = `На балансе только ${fmt(have)}`;
+        $("#wd-err").textContent = err;
+        $("#wd-go").disabled = !a || !!err;
+      };
+      $("#wd-amount").addEventListener("input", upd); upd();
+      loadWithdrawClaims(id);
+    }
+  }
+  async function loadWithdrawClaims(id) {
+    try {
+      const d = await api("/claims");
+      const rows = d.claims.filter((c) => c.item_id === id);
+      const box = $("#wd-claims"); if (!box) return;
+      box.innerHTML = rows.length ? `<div class="subtitle">МОИ ЗАЯВКИ</div>` + rows.map((c) =>
+        `<div class="hist"><span>#${c.id} · ${fmt(c.amount)} · ${CLAIM_ST[c.status]}</span><span>${dt(c.created_at)}</span></div>`).join("") : "";
+    } catch (_) {}
+  }
+  async function doWithdraw(id) {
+    const c = catalog.currencies.find((x) => x.id === id);
+    const amount = parseInt($("#wd-amount").value, 10) || 0;
+    const note = ($("#wd-note").value || "").trim();
+    if (!note) { $("#wd-err").textContent = "Укажите ваш игровой ник или ID"; return; }
+    if (!(await ask(`Вывести ${fmt(amount)} ${c.name} на аккаунт «${note}»?`))) return;
+    try {
+      const r = await api("/withdraw", { method: "POST", body: JSON.stringify({ currency: id, amount, note }) });
+      toast(`Заявка #${r.claim.id} отправлена. Администратор начислит ${c.name} на ваш аккаунт`);
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      await sync(); openCurrency(id);
+    } catch (e) { toast(e.message, true); }
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -1095,7 +1162,12 @@
     if (xs) { $("#ex-amount").value = xs.dataset.exset; return window.__exUpd && window.__exUpd(); }
     const xg = e.target.closest("#ex-go");
     if (xg) return doExchange(xg.dataset.exfrom, xg.dataset.exto);
+    const wg = e.target.closest("#wd-go");
+    if (wg) return doWithdraw(wg.dataset.wdcur);
+    const eo = e.target.closest("[data-exopen]");
+    if (eo) return openExchange(eo.dataset.exopen);
     const cc = e.target.closest(".cur[data-cur]");
+    if (cc && catalog.currencies.find((x) => x.id === cc.dataset.cur && (x.withdraw || x.info))) return openCurrency(cc.dataset.cur);
     if (cc) {   // нажатие на любую монету открывает обмен (если для неё есть правило — его, иначе основной)
       const r = (catalog.exchange || []).find((x) => x.from === cc.dataset.cur || x.to === cc.dataset.cur);
       return openExchange(r ? r.from : "pride");

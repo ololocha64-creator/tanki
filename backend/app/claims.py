@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -23,8 +24,16 @@ def iso(dt):
     return dt.isoformat() + "Z" if dt else None
 
 
+def _asset_name(asset: str) -> str:
+    if asset in CATALOG.items:
+        return CATALOG.items[asset]["name"]
+    return CATALOG.currencies.get(asset, {}).get("name", asset)
+
+
 def claim_dict(c: PrizeClaim, p: Player | None = None) -> dict:
-    d = {"id": c.id, "item_id": c.item_id, "item_name": CATALOG.items[c.item_id]["name"], "status": c.status,
+    amount = format(Decimal(c.amount).normalize(), "f") if c.amount is not None else None
+    name = f"Вывод {amount} {_asset_name(c.item_id)}" if amount else _asset_name(c.item_id)
+    d = {"id": c.id, "item_id": c.item_id, "item_name": name, "amount": amount, "status": c.status,
          "player_note": c.player_note, "admin_note": c.admin_note,
          "created_at": iso(c.created_at), "resolved_at": iso(c.resolved_at)}
     if p is not None:
@@ -125,13 +134,16 @@ async def _resolve(claim_id: int, done: bool, note: str | None, admin: str) -> d
             raise HTTPException(409, "Заявка уже обработана")
         c.status = "done" if done else "rejected"
         c.admin_note, c.resolved_at, c.resolved_by = (note or "").strip() or None, now, admin
-        if not done:   # отклонили — возвращаем сертификат
-            eco.change_item(db, c.player_id, c.item_id, 1, "claim_refund", f"claim:{c.id}", now)
+        if not done:   # отклонили — возвращаем сертификат или выведенную валюту
+            if c.amount is not None:
+                eco.change_balance(db, c.player_id, c.item_id, Decimal(c.amount), "claim_refund", f"claim:{c.id}", now)
+            else:
+                eco.change_item(db, c.player_id, c.item_id, 1, "claim_refund", f"claim:{c.id}", now)
         out = claim_dict(c)
         chat = _tg_chat(c.player_id)
     if chat:
-        msg = (f"✅ Ваш приз «{out['item_name']}» выдан!" if done
-               else f"↩ Заявка на «{out['item_name']}» отклонена, сертификат вернулся на склад.")
+        msg = (f"✅ Заявка «{out['item_name']}» выполнена!" if done
+               else f"↩ Заявка «{out['item_name']}» отклонена, " + ("валюта вернулась на баланс." if out["amount"] else "сертификат вернулся на склад."))
         if out["admin_note"]:
             msg += f"\n\nКомментарий: {out['admin_note']}"
         asyncio.create_task(_notify(chat, msg))
@@ -146,3 +158,44 @@ async def claim_done(claim_id: int, body: ResolveIn, admin: str = Depends(requir
 @router.post("/api/admin/claims/{claim_id}/reject")
 async def claim_reject(claim_id: int, body: ResolveIn, admin: str = Depends(require_admin)):
     return {"claim": await _resolve(claim_id, False, body.note, admin)}
+
+
+class WithdrawIn(BaseModel):
+    currency: str
+    amount: int = Field(gt=0)
+    note: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/api/withdraw")
+async def withdraw(body: WithdrawIn, ident: Identity = Depends(current_identity)):
+    cur = CATALOG.currencies.get(body.currency)
+    rule = (cur or {}).get("withdraw")
+    if not rule:
+        raise HTTPException(400, "Эту валюту нельзя вывести")
+    if body.amount < int(rule["min"]):
+        raise HTTPException(400, f"Минимум для вывода: {rule['min']} {cur['name']}")
+    note = (body.note or "").strip() or None
+    if not note:
+        raise HTTPException(400, "Укажите ваш игровой аккаунт (ник или ID)")
+    now = eco.utcnow()
+    try:
+        with SessionLocal() as db, db.begin():
+            p = eco.get_or_create_player(db, ident.id, now)
+            eco.accrue_all(db, ident.id, now)
+            eco.change_balance(db, ident.id, body.currency, -Decimal(body.amount), "withdraw", None, now)
+            c = PrizeClaim(player_id=ident.id, item_id=body.currency, amount=Decimal(body.amount),
+                           status="pending", player_note=note, created_at=now)
+            db.add(c)
+            db.flush()
+            out = claim_dict(c)
+            who = f"{p.nickname or '—'}" + (f" (@{p.tg_username})" if p.tg_username else "") + f"\nID: {p.id}"
+            buttons = _contact_buttons(p)
+    except eco.EconomyError as e:
+        raise HTTPException(e.status, e.message)
+    text = (f"💸 Заявка #{out['id']}: {out['item_name']}\n\nИгрок: {who}\nАккаунт: {note}"
+            f"\n\nПосле выдачи отметьте в админ-панели → Заявки.")
+    for aid in ADMIN_IDS:
+        cid = _tg_chat(aid)
+        if cid:
+            asyncio.create_task(_notify(cid, text, buttons))
+    return {"claim": out}
