@@ -333,8 +333,16 @@
       "category": "containers",
       "name": "Контейнер «RyAdOvOi_Rain»",
       "image": "assets/container_rain.webp",
-      "description": "Активируется 5 сертификатами «Rain». Содержимое ожидает согласования с заказчиком.",
-      "use": null
+      "description": "Активируется 5 сертификатами «Rain». Внутри — танк «RyAdOvOi_Rain».",
+      "use": {
+        "type": "open",
+        "drops": [
+          {
+            "tank": "tank_rain",
+            "chance": 100
+          }
+        ]
+      }
     },
     {
       "id": "container_jikis",
@@ -632,6 +640,92 @@
       "name": "JIKIS",
       "image": "assets/tank_jikis.webp",
       "income_currency": "line",
+      "levels": [
+        {
+          "level": 1,
+          "income_per_day": "0.20"
+        },
+        {
+          "level": 2,
+          "income_per_day": "0.22",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "20"
+          }
+        },
+        {
+          "level": 3,
+          "income_per_day": "0.23",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "30"
+          }
+        },
+        {
+          "level": 4,
+          "income_per_day": "0.24",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "40"
+          }
+        },
+        {
+          "level": 5,
+          "income_per_day": "0.25",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "50"
+          }
+        },
+        {
+          "level": 6,
+          "income_per_day": "0.26",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "60"
+          }
+        },
+        {
+          "level": 7,
+          "income_per_day": "0.27",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "70"
+          }
+        },
+        {
+          "level": 8,
+          "income_per_day": "0.28",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "80"
+          }
+        },
+        {
+          "level": 9,
+          "income_per_day": "0.29",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "90"
+          }
+        },
+        {
+          "level": 10,
+          "income_per_day": "0.30",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "100"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tank_rain",
+      "name": "RyAdOvOi_Rain",
+      "image": "assets/tank_rain.webp",
+      "income_currency": "line",
+      "locked_hint": "Соберите 5 сертификатов «Rain», активируйте и откройте контейнер «RyAdOvOi_Rain».",
+      "show_locked": true,
       "levels": [
         {
           "level": 1,

@@ -214,11 +214,20 @@ def open_container(db: Session, player_id: str, item_id: str, now: datetime,
     drops = cat.items[item_id]["use"]["drops"]
     if _item_qty(db, player_id, item_id) < 1:
         raise EconomyError("not_enough_items", "Нет контейнера на складе", 409)
+    if all("tank" in d for d in drops) and all(_has_tank(db, player_id, d["tank"]) for d in drops):
+        raise EconomyError("tank_owned", "Этот танк уже стоит в вашем ангаре", 409)
     idx = roll_drop(drops, rng)
     d = drops[idx]
     ref = f"open:{item_id}#{idx}"
     change_item(db, player_id, item_id, -1, "open", ref, now, cat)
-    if "item" in d:
+    if "tank" in d:
+        tdef = cat.tanks[d["tank"]]
+        db.add(PlayerTank(player_id=player_id, tank_id=d["tank"], level=1, acquired_at=now, last_accrual_at=now,
+                          total_earned=Decimal(0), accrual_remainder=Decimal(0)))
+        db.add(Transaction(player_id=player_id, kind="open", asset=d["tank"], delta=Decimal(1), ref=ref, created_at=now))
+        db.flush()
+        reward = {"kind": "tank", "id": d["tank"], "amount": "1", "name": tdef.name, "image": tdef.image}
+    elif "item" in d:
         qty = int(d.get("qty", 1))
         change_item(db, player_id, d["item"], qty, "open", ref, now, cat)
         reward = {"kind": "item", "id": d["item"], "amount": str(qty), "name": cat.items[d["item"]]["name"],
@@ -231,6 +240,11 @@ def open_container(db: Session, player_id: str, item_id: str, now: datetime,
                   "name": c["name"], "image": c.get("image")}
     return {"opened": item_id, "drop_index": idx, "reward": reward,
             "left": _item_qty(db, player_id, item_id)}
+
+
+def _has_tank(db: Session, player_id: str, tank_id: str) -> bool:
+    return db.execute(select(PlayerTank.id).where(PlayerTank.player_id == player_id,
+                                                  PlayerTank.tank_id == tank_id)).first() is not None
 
 
 def _item_qty(db: Session, player_id: str, item_id: str) -> int:

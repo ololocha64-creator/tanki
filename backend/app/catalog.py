@@ -41,6 +41,9 @@ class Catalog:
     starter: dict = field(default_factory=dict)
     streams: dict[str, dict] = field(default_factory=dict)
     exchange: dict[tuple, dict] = field(default_factory=dict)
+
+    def raw_tank(self, tank_id: str) -> dict:
+        return next((t for t in self.raw.get("tanks", []) if t["id"] == tank_id), {})
     passes: dict[str, dict] = field(default_factory=dict)
 
 
@@ -88,7 +91,10 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
             if not drops or sum(Decimal(str(d["chance"])) for d in drops) != 100:
                 raise ValueError(f"Контейнер {it['id']}: сумма шансов должна быть 100%")
             for d in drops:
-                if "item" in d:
+                if "tank" in d:
+                    if d["tank"] not in {t["id"] for t in raw["tanks"]}:
+                        raise ValueError(f"Контейнер {it['id']}: неизвестный танк {d['tank']}")
+                elif "item" in d:
                     if d["item"] not in cat.items or int(d.get("qty", 1)) < 1:
                         raise ValueError(f"Контейнер {it['id']}: неверный предмет {d.get('item')}")
                 elif d.get("currency") in cat.currencies:

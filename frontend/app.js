@@ -106,7 +106,16 @@
             <div class="row" style="margin-top:${pips ? 0 : 10}px">${action}</div>
           </div>
         </div>`;
-    }).join("");
+    }).join("") + (state.locked_tanks || []).map((t) => `
+        <div class="tank frame locked" data-locked="${esc(t.tank_id)}">
+          <div class="lock-ribbon">ЗАБЛОКИРОВАН</div>
+          ${icon(t.image, "pic")}
+          <div>
+            <div class="row"><h3>${esc(t.name)}</h3><span class="lvl" style="filter:grayscale(1)">🔒</span></div>
+            <div class="income">+${fmt(t.income_per_day, 2)} ${esc(curName(t.income_currency))} / сутки</div>
+            <div class="lock-hint">${esc(t.hint)}</div>
+          </div>
+        </div>`).join("");
   }
 
   async function upgrade(id, btn) {
@@ -489,6 +498,10 @@
   const RARITY_W = { common: 40, blue: 25, purple: 18, pink: 9, red: 5, gold: 1.5 };   // только для «декоративных» тайлов ленты
   const rarity = (r) => RARITY[r] || RARITY.common;
   function dropInfo(d, amount) {
+    if (d.tank) {
+      const t = catalog.tanks.find((x) => x.id === d.tank);
+      return { image: t.image, label: `Танк «${t.name}»` };
+    }
     if (d.item) {
       const it = catalog.items.find((i) => i.id === d.item);
       return { image: it.image, label: (Number(d.qty) > 1 ? `${d.qty} × ` : "") + it.name };
@@ -510,6 +523,8 @@
 
   let caseBusy = false, caseFinish = null;
   async function openCase(id) {
+    const itc = catalog.items.find((i) => i.id === id);
+    if (itc.use.drops.every((d) => d.tank)) return openReveal(id);
     if (caseBusy) return;
     caseBusy = true;
     const it = catalog.items.find((i) => i.id === id);
@@ -833,6 +848,47 @@
     } catch (e) { toast(e.message, true); }
   }
 
+
+  // ---------- открытие контейнера с танком ----------
+  async function openReveal(id) {
+    const it = catalog.items.find((i) => i.id === id);
+    const tdef = catalog.tanks.find((t) => t.id === it.use.drops[0].tank);
+    const rv = $("#reveal");
+    rv.className = "reveal";
+    $("#rv-box").src = it.image || ""; $("#rv-tank").src = tdef.image || "";
+    $("#rv-text").innerHTML = `<div class="k">${esc(it.name.toUpperCase())}</div>`;
+    const btn = $("#rv-tap");
+    btn.textContent = "ОТКРЫТЬ"; btn.disabled = false;
+    closeSheet();
+    rv.classList.remove("hidden");
+    btn.onclick = async () => {
+      btn.disabled = true;
+      let res;
+      try { res = await api(`/items/${id}/use`, { method: "POST" }); }   // танк выдаёт сервер
+      catch (e) { rv.classList.add("hidden"); return toast(e.message, true); }
+      rv.classList.add("stage-shake");
+      const hap = setInterval(() => tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred("medium"), 180);
+      await new Promise((r) => setTimeout(r, 1400));
+      clearInterval(hap);
+      rv.classList.remove("stage-shake"); rv.classList.add("stage-flash");
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("heavy");
+      await new Promise((r) => setTimeout(r, 250));
+      rv.classList.add("stage-out");
+      state = res; syncedAt = Date.now(); renderAll();
+      await new Promise((r) => setTimeout(r, 700));
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      $("#rv-text").innerHTML = `<div class="k">НОВЫЙ ТАНК!</div><div class="n">${esc(res.result.reward.name)}</div>`;
+      btn.textContent = "В АНГАР"; btn.disabled = false;
+      btn.onclick = () => {
+        rv.classList.add("hidden");
+        $("#storage").classList.add("hidden");
+        const card = [...document.querySelectorAll("[data-tank]")].find((el) =>
+          state.tanks.find((t) => t.id === Number(el.dataset.tank) && t.tank_id === res.result.reward.id));
+        if (card) { card.scrollIntoView({ behavior: "smooth", block: "center" }); card.classList.add("flash"); }
+      };
+    };
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -845,6 +901,11 @@
     if (op) return openCase(op.dataset.open);
     const use = e.target.closest("[data-use]");
     if (use) return useItem(use.dataset.use);
+    const lk = e.target.closest("[data-locked]");
+    if (lk) {
+      const t = (state.locked_tanks || []).find((x) => x.tank_id === lk.dataset.locked);
+      return toast(t ? t.hint : "Танк заблокирован");
+    }
     const tank = e.target.closest("[data-tank]");
     if (tank) return openTank(Number(tank.dataset.tank));
     const tab = e.target.closest("[data-tab]");

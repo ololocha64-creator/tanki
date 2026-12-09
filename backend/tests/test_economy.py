@@ -441,3 +441,22 @@ def test_pass_flow(db):
     assert e.value.code == "pass_done"
     eco.use_item(db, PID, "cert_rain", T0)                             # 5 Rain -> контейнер
     assert eco._item_qty(db, PID, "container_rain") == 1
+
+
+def test_rain_tank_from_container(db):
+    from app import main
+    assert not eco._has_tank(db, PID, "tank_rain")
+    st = main.build_state(db, PID, T0)
+    assert [t["tank_id"] for t in st["locked_tanks"]] == ["tank_rain"] and len(st["tanks"]) == 4
+    eco.change_item(db, PID, "cert_rain", 5, "grant", "test", T0)
+    eco.use_item(db, PID, "cert_rain", T0)                        # 5 Rain -> контейнер
+    r = eco.use_item(db, PID, "container_rain", T0)               # открыть -> танк 100%
+    assert r["reward"]["kind"] == "tank" and r["reward"]["name"] == "RyAdOvOi_Rain"
+    st = main.build_state(db, PID, T0)
+    assert st["locked_tanks"] == [] and any(t["tank_id"] == "tank_rain" and t["level"] == 1 for t in st["tanks"])
+    eco.accrue_all(db, PID, T0 + timedelta(days=1))
+    assert bal(db) == Decimal("1.0")                               # 5 танков × 0.2
+    eco.change_item(db, PID, "container_rain", 1, "grant", "test", T0)
+    with pytest.raises(eco.EconomyError) as e:
+        eco.use_item(db, PID, "container_rain", T0)               # второй такой танк не выдаётся
+    assert e.value.code == "tank_owned" and eco._item_qty(db, PID, "container_rain") == 1

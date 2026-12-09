@@ -483,3 +483,40 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .prw.locked .icon, .prw.locked .lb { filter: grayscale(.6) brightness(.7); }
 .prw.locked .stt { color: var(--muted); }
 .pass-claim { position: sticky; bottom: 0; }
+
+/* ---------- заблокированный танк ---------- */
+.tank.locked { position: relative; overflow: hidden; }
+.tank.locked .pic img { filter: grayscale(.85) brightness(.55); }
+.tank.locked h3, .tank.locked .income { opacity: .6; }
+.lock-ribbon { position: absolute; top: 22px; left: -42px; transform: rotate(-35deg); z-index: 2; width: 180px; text-align: center;
+  padding: 4px 0 4px 14px; font-size: 9px; font-weight: 900; letter-spacing: .1em; color: #fff;
+  background: linear-gradient(180deg, #ff4b3a, #b3170c); box-shadow: 0 3px 10px rgba(0,0,0,.6); border-top: 1px solid #ff9a8f; }
+.lock-hint { font-size: 11.5px; color: #c3cbd6; line-height: 1.3; margin-top: 4px; }
+.lock-hint b { color: #ff8a7f; }
+
+/* ---------- открытие контейнера с танком ---------- */
+.reveal { position: fixed; inset: 0; z-index: 46; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(70% 55% at 50% 45%, rgba(18,90,60,.9), rgba(4,8,7,.98)); animation: fade .25s; overflow: hidden; }
+.rv-rays { position: absolute; left: 50%; top: 42%; width: 900px; height: 900px; margin: -450px 0 0 -450px; opacity: 0;
+  background: repeating-conic-gradient(rgba(120,255,190,.16) 0 8deg, transparent 8deg 20deg); border-radius: 50%;
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 65%); mask: radial-gradient(circle, #000 20%, transparent 65%); }
+.reveal.stage-out .rv-rays { animation: rays 12s linear infinite, fadein .6s forwards; }
+@keyframes rays { to { transform: rotate(360deg); } }
+@keyframes fadein { to { opacity: 1; } }
+.rv-stage { position: relative; width: 92vw; max-width: 420px; height: 260px; display: grid; place-items: center; }
+.rv-box, .rv-tank { position: absolute; max-width: 100%; max-height: 100%; object-fit: contain; }
+.rv-box { width: 88%; filter: drop-shadow(0 10px 24px rgba(0,0,0,.7)); transition: transform .5s, opacity .5s; }
+.rv-tank { width: 100%; opacity: 0; transform: translateY(120px) scale(.4); filter: drop-shadow(0 0 22px rgba(62,224,143,.55)); }
+.reveal.stage-shake .rv-box { animation: shake .12s infinite; filter: drop-shadow(0 0 24px rgba(62,224,143,.8)); }
+@keyframes shake { 0% { transform: translate(0,0) rotate(0); } 25% { transform: translate(-5px,2px) rotate(-2deg); }
+  50% { transform: translate(4px,-3px) rotate(2deg); } 75% { transform: translate(-3px,3px) rotate(-1deg); } }
+.rv-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.reveal.stage-flash .rv-flash { animation: flash2 .7s ease-out; }
+@keyframes flash2 { 0% { opacity: 0; } 15% { opacity: .95; } 100% { opacity: 0; } }
+.reveal.stage-out .rv-box { opacity: 0; transform: scale(1.5); }
+.reveal.stage-out .rv-tank { animation: tankin .9s cubic-bezier(.2,1.3,.4,1) forwards; }
+@keyframes tankin { to { opacity: 1; transform: translateY(0) scale(1); } }
+.rv-text { min-height: 64px; text-align: center; padding: 0 20px; }
+.rv-text .k { font-size: 13px; font-weight: 800; letter-spacing: .2em; color: #9fe6c2; }
+.rv-text .n { font-size: 26px; font-weight: 900; color: #fff; text-shadow: 0 0 18px rgba(62,224,143,.8); animation: rise .5s ease; }
+.rv-btn { min-width: 220px; padding: 13px 20px; font-size: 15px; position: relative; z-index: 2; }

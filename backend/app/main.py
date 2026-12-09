@@ -83,6 +83,12 @@ def build_state(db, player_id: str, now) -> dict:
             },
         })
 
+    owned_ids = {t["tank_id"] for t in tanks}
+    locked = [{"tank_id": t.id, "name": t.name, "image": t.image, "max_level": t.max_level,
+               "income_per_day": s(t.levels[1].income_per_day), "income_currency": t.income_currency,
+               "hint": CATALOG.raw_tank(t.id).get("locked_hint", "")}
+              for t in CATALOG.tanks.values() if t.id not in owned_ids and CATALOG.raw_tank(t.id).get("show_locked")]
+
     inventory = {i.item_id: i.quantity for i in db.execute(
         select(InventoryItem).where(InventoryItem.player_id == player_id)).scalars()}
 
@@ -94,7 +100,7 @@ def build_state(db, player_id: str, now) -> dict:
                           .order_by(UpgradeLog.id.desc()).limit(50)).scalars()]
 
     return {"server_time": now.isoformat() + "Z", "balances": balances, "passes": passes.pass_status(db, player_id, now),
-            "tanks": tanks, "inventory": inventory, "upgrades": upgrades}
+            "tanks": tanks, "locked_tanks": locked, "inventory": inventory, "upgrades": upgrades}
 
 
 def run(player_id: str, action=None, ident: Identity | None = None, must_exist: bool = False) -> dict:
