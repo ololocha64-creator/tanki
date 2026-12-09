@@ -158,6 +158,11 @@ def buy(item_id: str, body: BuyIn, ident: Identity = Depends(current_identity)):
     return run(ident.id, lambda db, now: eco.buy_item(db, ident.id, item_id, body.qty, now), ident=ident)
 
 
+@app.post("/api/passes/{pass_id}/buy")
+def pass_buy(pass_id: str, ident: Identity = Depends(current_identity)):
+    return run(ident.id, lambda db, now: passes.buy(db, ident.id, pass_id, now), ident=ident)
+
+
 @app.post("/api/passes/{pass_id}/claim")
 def pass_claim(pass_id: str, ident: Identity = Depends(current_identity)):
     return run(ident.id, lambda db, now: passes.claim(db, ident.id, pass_id, now), ident=ident)

@@ -748,7 +748,6 @@
     {
       "id": "pryde_plus_s1",
       "name": "PRYDE+",
-      "price_stars": 199,
       "unlock_every_hours": 24,
       "description": "8 наград: одна открывается сразу после покупки, следующие — по одной в сутки.",
       "rewards": [
@@ -784,8 +783,12 @@
           "item": "cert_rain",
           "qty": 3
         }
-      ]
+      ],
+      "price": {
+        "currency": "line",
+        "amount": "240"
+      }
     }
   ],
-  "_passes_comment": "passes: платный пропуск за Telegram Stars. Награды открываются по одной каждые unlock_every_hours часов после покупки (первая сразу). Новый сезон — новый id."
+  "_passes_comment": "passes: пропуск покупается за валюту (price). Награды открываются по одной каждые unlock_every_hours часов после покупки (первая сразу). Новый сезон — новый id."
 }

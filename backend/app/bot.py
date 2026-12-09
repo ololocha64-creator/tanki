@@ -41,12 +41,11 @@ async def setup_bot(base_url: str | None = None) -> dict:
         log.warning("Нет публичного адреса — откройте /tg/setup в браузере")
         return {"error": "нет публичного адреса"}
     wh = await tg("setWebhook", {"url": f"{PUBLIC_URL}/tg/webhook", "secret_token": WEBHOOK_SECRET,
-                                 "allowed_updates": ["message", "my_chat_member", "pre_checkout_query"], "drop_pending_updates": True})
+                                 "allowed_updates": ["message", "my_chat_member"], "drop_pending_updates": True})
     me = await tg("getMe", {})
     BOT_USERNAME = (me.get("result") or {}).get("username", "")
     await tg("setMyCommands", {"commands": [{"command": "start", "description": "Играть"},
-                                            {"command": "support", "description": "Написать в поддержку"},
-                                            {"command": "paysupport", "description": "Вопросы по оплате"}]})
+                                            {"command": "support", "description": "Написать в поддержку"}]})
     mb = await tg("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "Играть",
                                                         "web_app": {"url": PUBLIC_URL}}})
     print(f"Бот подключён: {PUBLIC_URL} setWebhook={wh} menu={mb}", flush=True)
@@ -78,26 +77,7 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str | None 
         status = (mcm.get("new_chat_member") or {}).get("status")
         subscribe(mcm["chat"]["id"], u.get("username"), u.get("first_name"), active=status not in ("kicked", "left"))
         return {"ok": True}
-    from . import passes
-    pcq = update.get("pre_checkout_query")
-    if pcq:   # Telegram ждёт ответа до 10 секунд
-        err = passes.check_pre_checkout(pcq)
-        ans = {"pre_checkout_query_id": pcq["id"], "ok": err is None}
-        if err:
-            ans["error_message"] = err
-        await tg("answerPreCheckoutQuery", ans)
-        return {"ok": True}
     msg = update.get("message") or {}
-    if msg.get("successful_payment"):
-        granted = passes.record_payment(msg)
-        if granted:
-            name = passes.CATALOG.passes[granted]["name"]
-            kb = {"inline_keyboard": [[{"text": f"🎁 Забрать награду {name}", "web_app": {"url": PUBLIC_URL}}]]} if PUBLIC_URL else None
-            payload = {"chat_id": msg["chat"]["id"], "text": f"✅ {name} активирован! Первая награда уже ждёт в игре."}
-            if kb:
-                payload["reply_markup"] = kb
-            await tg("sendMessage", payload)
-        return {"ok": True}
     text = (msg.get("text") or "").strip()
     chat = msg.get("chat") or {}
     chat_id = chat.get("id")
@@ -107,7 +87,7 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str | None 
     if not chat_id or chat.get("type") != "private":
         return {"ok": True}
     from . import support
-    if text in ("/start support", "/support", "/paysupport"):
+    if text in ("/start support", "/support"):
         await tg("sendMessage", {"chat_id": chat_id, "text": support.INTRO})
         return {"ok": True}
     if not text.startswith("/"):

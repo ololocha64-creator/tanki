@@ -122,7 +122,8 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
     cat.exchange = {(e["from"], e["to"]): e for e in raw.get("exchange", [])}
     cat.passes = {ps["id"]: ps for ps in raw.get("passes", [])}
     for ps in cat.passes.values():
-        if int(ps["price_stars"]) < 1 or not ps.get("rewards"):
+        pr = ps.get("price") or {}
+        if pr.get("currency") not in cat.currencies or Decimal(pr.get("amount", "0")) <= 0 or not ps.get("rewards"):
             raise ValueError(f"Пропуск {ps['id']}: нет цены или наград")
         for r in ps["rewards"]:
             if ("item" in r and r["item"] not in cat.items) or ("currency" in r and r["currency"] not in cat.currencies):

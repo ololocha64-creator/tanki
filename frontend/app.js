@@ -784,7 +784,9 @@
     let status, action;
     if (!st.owned) {
       status = `${n} наград · первая сразу, дальше по одной в сутки`;
-      action = `<button class="btn block" id="pass-buy">КУПИТЬ ЗА ${d.price_stars} ⭐</button>`;
+      const have = Number(state.balances[d.price.currency] || 0), cost = Number(d.price.amount);
+      action = `<button class="btn block" id="pass-buy" ${have >= cost ? "" : "disabled"}>КУПИТЬ ЗА ${fmt(cost)} ${esc(curName(d.price.currency))}</button>`
+        + (have >= cost ? "" : `<div class="btn-note" style="margin-top:6px">На балансе ${fmt(have, 2)} ${esc(curName(d.price.currency))}, не хватает ${fmt(cost - have, 2)}</div>`);
     } else if (st.claimed >= n) {
       status = "Все награды получены 🎉"; action = "";
     } else {
@@ -811,21 +813,12 @@
 
   async function buyPass() {
     const d = passDef();
-    if (!(tg && tg.openInvoice && tg.initData)) return toast("Покупка доступна в Telegram", true);
+    if (!(await ask(`Купить ${d.name} за ${fmt(d.price.amount)} ${curName(d.price.currency)}?`))) return;
     try {
-      const { link } = await api(`/passes/${d.id}/invoice`, { method: "POST" });
-      tg.openInvoice(link, async (status) => {
-        if (status === "paid") {
-          toast("Оплата прошла! Активируем PRYDE+…");
-          for (let i = 0; i < 10; i++) {          // ждём, пока бот подтвердит платёж
-            await new Promise((r) => setTimeout(r, 1500));
-            await sync();
-            if ((passSt() || {}).owned) break;
-          }
-          renderPass();
-          if ((passSt() || {}).owned) { toast(`${d.name} активирован!`); tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success"); }
-        } else if (status === "failed") toast("Оплата не прошла", true);
-      });
+      state = await api(`/passes/${d.id}/buy`, { method: "POST" });
+      syncedAt = Date.now(); renderAll(); renderPass(); bumpCurrency(d.price.currency);
+      toast(`${d.name} активирован! Заберите первую награду`);
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
     } catch (e) { toast(e.message, true); }
   }
   async function claimPass() {
