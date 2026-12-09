@@ -58,13 +58,13 @@ def rarity(chance) -> str:
 
 
 def _public(raw: dict) -> dict:  # noqa: C901
-    """Каталог для клиента: без служебных полей и без процентов выпадения (вместо них — редкость)."""
+    """Каталог для клиента: без служебных полей; у наград контейнеров — шанс и редкость (цвет)."""
     import copy
     pub = copy.deepcopy({k: v for k, v in raw.items() if not k.startswith("_") and k not in ("streams",)})
     for it in pub.get("items", []):
         use = it.get("use") or {}
         for d in use.get("drops", []):
-            d["rarity"] = rarity(d.pop("chance"))
+            d["rarity"] = rarity(d["chance"])
     return pub
 
 

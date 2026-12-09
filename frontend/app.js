@@ -235,7 +235,7 @@
         <button class="btn block" data-open="${id}" ${q > 0 ? "" : "disabled"}>ОТКРЫТЬ${q > 1 ? ` (${q})` : ""}</button>
         <div class="subtitle">СОДЕРЖИМОЕ</div>
         <div class="drops">${it.use.drops.map((d) => { const x = dropInfo(d); return `
-          <div class="drop" style="--rc:${rarity(d.rarity)}">${icon(x.image)}<div class="dn">${esc(x.label)}</div></div>`; }).join("")}</div>`;
+          <div class="drop" style="--rc:${rarity(d.rarity)}">${icon(x.image)}<div class="dn">${esc(x.label)}</div><span class="dc">${fmtChance(d.chance)}</span></div>`; }).join("")}</div>`;
     } else if (!it.price) {
       actions += `<div style="height:14px"></div>
         <button class="btn block" disabled>ИСПОЛЬЗОВАТЬ</button>
@@ -553,6 +553,7 @@
   const RARITY = { common: "#5e98d9", blue: "#4b69ff", purple: "#8847ff", pink: "#d32ce6", red: "#eb4b4b", gold: "#e4ae39" };
   const RARITY_W = { common: 40, blue: 25, purple: 18, pink: 9, red: 5, gold: 1.5 };   // только для «декоративных» тайлов ленты
   const rarity = (r) => RARITY[r] || RARITY.common;
+  const fmtChance = (c) => `${Number(c).toLocaleString("ru-RU", { maximumFractionDigits: 2 })}%`;
   function dropInfo(d, amount) {
     if (d.tank) {
       const t = catalog.tanks.find((x) => x.id === d.tank);

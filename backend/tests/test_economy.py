@@ -290,10 +290,10 @@ def test_api_smoke(tmp_path, monkeypatch):
         assert "id" not in top["top"][0]                                              # id игроков не раскрываются
         assert top["me"]["rank"] == 1 and top["total"] >= 2
 
-        # --- проценты скрыты от клиента ---
+        # --- шансы и редкость видны игроку ---
         cat = c.get("/api/catalog").json()
         drops = next(i for i in cat["items"] if i["id"] == "container_opxuge9l")["use"]["drops"]
-        assert all("chance" not in d and d["rarity"] for d in drops)
+        assert all(d["chance"] and d["rarity"] for d in drops) and sum(d["chance"] for d in drops) == 100
         assert drops[-1]["rarity"] == "gold"            # 0.7% -> золото
 
         # --- стримы ---
