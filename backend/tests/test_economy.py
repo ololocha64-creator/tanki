@@ -128,10 +128,11 @@ def test_drop_tables_match_spec():
             key = d.get("item") or (d["currency"], d.get("amount") or (d["min"], d["max"]))
             out[key] = d["chance"]
         return out
-    assert table("container_pride") == {("pride", "5"): 50, "cert_jikis": 15, "cert_opxuge9l": 15, ("premium", (5, 10)): 20}
-    assert table("container_jikis") == {("pride", "500"): 30, ("pride", "1000"): 20, "cert_pass": 10, "cert_hawk": 20, "cert_box": 20}
-    assert table("container_opxuge9l") == {("pride", "300"): 40, ("pride", "2000"): 20, "cert_hawk": 10, "cert_tier_5": 9,
-        "cert_tier_6": 5, "cert_tier_7": 5, "cert_tier_8": 5, "cert_tier_9": 5, "cert_tier_10": 1}
+    assert table("container_pride") == {("pride", "200"): 50, "cert_jikis": 15, "cert_opxuge9l": 15, ("premium", (20, 30)): 20}
+    assert next(d for d in CATALOG.items["container_pride"]["use"]["drops"] if d.get("item") == "cert_jikis")["qty"] == 5
+    assert table("container_jikis") == {("pride", "500"): 40, ("pride", "1000"): 36, "cert_pass": 7, "cert_hawk": 10, "cert_box": 7}
+    assert table("container_opxuge9l") == {("pride", "300"): 40, ("pride", "2000"): 20, "cert_hawk": 10, ("premium", "125"): 20,
+        "cert_tier_8": 5.3, "cert_tier_9": 4, "cert_tier_10": 0.7}
     assert table("container_hawk") == {("pride", "1000"): 95, "cert_hangar": 5}
     rules = {c: (CATALOG.items[c]["use"]["cost"], CATALOG.items[c]["use"]["result"])
              for c in ("cert_pride", "cert_jikis", "cert_opxuge9l", "cert_hawk")}
@@ -162,9 +163,9 @@ def test_open_container(db):
     assert bal(db, "pride") == 1000 and eco._item_qty(db, PID, "container_hawk") == 0
     # диапазон 5–10 премиума
     eco.change_item(db, PID, "container_pride", 1, "grant", "test", T0)
-    seq = iter([9999, 3])          # 9999 из 10000 -> последний слот (премиум), затем 5+3=8
+    seq = iter([9999, 3])          # 9999 из 10000 -> последний слот (премиум), затем 20+3=23
     r = eco.open_container(db, PID, "container_pride", T0, rng=lambda k: next(seq))
-    assert r["reward"]["id"] == "premium" and r["reward"]["amount"] == "8" and bal(db, "premium") == 8
+    assert r["reward"]["id"] == "premium" and r["reward"]["amount"] == "23" and bal(db, "premium") == 23
 
 
 def test_buy_pride_certificates_and_craft_container(db):
@@ -265,7 +266,7 @@ def test_api_smoke(tmp_path, monkeypatch):
         cat = c.get("/api/catalog").json()
         drops = next(i for i in cat["items"] if i["id"] == "container_opxuge9l")["use"]["drops"]
         assert all("chance" not in d and d["rarity"] for d in drops)
-        assert drops[-1]["rarity"] == "gold"            # 1% -> золото
+        assert drops[-1]["rarity"] == "gold"            # 0.7% -> золото
 
         # --- стримы ---
         sl = c.get("/api/streams", headers=h).json()["streams"]

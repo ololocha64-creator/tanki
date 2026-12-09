@@ -49,7 +49,7 @@
     {
       "id": "cert_hangar",
       "category": "certificates",
-      "name": "Сертификат «Ангар»",
+      "name": "Сертификат «В Ангар»",
       "image": "assets/cert_hangar.webp",
       "description": "Описание ожидает согласования с заказчиком.",
       "use": null
@@ -203,34 +203,24 @@
             "chance": 10
           },
           {
-            "item": "cert_tier_5",
-            "qty": 1,
-            "chance": 9
-          },
-          {
-            "item": "cert_tier_6",
-            "qty": 1,
-            "chance": 5
-          },
-          {
-            "item": "cert_tier_7",
-            "qty": 1,
-            "chance": 5
+            "currency": "premium",
+            "amount": "125",
+            "chance": 20
           },
           {
             "item": "cert_tier_8",
             "qty": 1,
-            "chance": 5
+            "chance": 5.3
           },
           {
             "item": "cert_tier_9",
             "qty": 1,
-            "chance": 5
+            "chance": 4
           },
           {
             "item": "cert_tier_10",
             "qty": 1,
-            "chance": 1
+            "chance": 0.7
           }
         ]
       }
@@ -246,12 +236,12 @@
         "drops": [
           {
             "currency": "pride",
-            "amount": "5",
+            "amount": "200",
             "chance": 50
           },
           {
             "item": "cert_jikis",
-            "qty": 1,
+            "qty": 5,
             "chance": 15
           },
           {
@@ -261,8 +251,8 @@
           },
           {
             "currency": "premium",
-            "min": 5,
-            "max": 10,
+            "min": 20,
+            "max": 30,
             "chance": 20
           }
         ]
@@ -302,27 +292,27 @@
           {
             "currency": "pride",
             "amount": "500",
-            "chance": 30
+            "chance": 40
           },
           {
             "currency": "pride",
             "amount": "1000",
-            "chance": 20
+            "chance": 36
           },
           {
             "item": "cert_pass",
             "qty": 1,
-            "chance": 10
+            "chance": 7
           },
           {
             "item": "cert_hawk",
             "qty": 1,
-            "chance": 20
+            "chance": 10
           },
           {
             "item": "cert_box",
             "qty": 1,
-            "chance": 20
+            "chance": 7
           }
         ]
       }
