@@ -129,7 +129,7 @@ def test_drop_tables_match_spec():
             out[key] = d["chance"]
         return out
     assert table("container_pride") == {("pride", "200"): 50, "cert_jikis": 15, "cert_opxuge9l": 15, ("premium", (20, 30)): 20}
-    assert next(d for d in CATALOG.items["container_pride"]["use"]["drops"] if d.get("item") == "cert_jikis")["qty"] == 5
+    assert next(d for d in CATALOG.items["container_pride"]["use"]["drops"] if d.get("item") == "cert_jikis")["qty"] == 1
     assert table("container_jikis") == {("pride", "500"): 40, ("pride", "1000"): 36, "cert_pass": 7, "cert_hawk": 10, "cert_box": 7}
     assert table("container_opxuge9l") == {("pride", "300"): 40, ("pride", "2000"): 20, "cert_hawk": 10, ("premium", "125"): 20,
         "cert_tier_8": 5.3, "cert_tier_9": 4, "cert_tier_10": 0.7}
