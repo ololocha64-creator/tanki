@@ -152,6 +152,16 @@ class PrizeClaim(Base):
     resolved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class SupportLink(Base):
+    """Связь «сообщение у админа» -> «чат игрока», чтобы ответ админа (reply) ушёл нужному игроку."""
+    __tablename__ = "support_links"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    admin_chat_id = mapped_column(BigInteger, index=True)
+    admin_message_id: Mapped[int] = mapped_column(Integer, index=True)
+    player_chat_id = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _add_missing_columns()

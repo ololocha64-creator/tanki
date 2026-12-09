@@ -237,3 +237,20 @@ def _item_qty(db: Session, player_id: str, item_id: str) -> int:
     row = db.execute(select(InventoryItem).where(
         InventoryItem.player_id == player_id, InventoryItem.item_id == item_id)).scalar_one_or_none()
     return row.quantity if row else 0
+
+
+def exchange(db: Session, player_id: str, src: str, dst: str, amount: int, now: datetime,
+             cat: Catalog = CATALOG) -> dict:
+    rule = cat.exchange.get((src, dst))
+    if rule is None:
+        raise EconomyError("no_exchange", "Такой обмен недоступен", 404)
+    give, get, mn = int(rule["give"]), int(rule["get"]), int(rule.get("min", rule["give"]))
+    if amount < mn:
+        raise EconomyError("bad_amount", f"Минимум {mn} {cat.currencies[src]['name']}")
+    if amount % give:
+        raise EconomyError("bad_amount", f"Сумма должна быть кратна {give}")
+    received = Decimal(amount // give * get)
+    ref = f"exchange:{src}->{dst}"
+    change_balance(db, player_id, src, -Decimal(amount), "exchange", ref, now, cat)
+    change_balance(db, player_id, dst, received, "exchange", ref, now, cat)
+    return {"exchanged": src, "amount": str(amount), "to": dst, "received": format(received, "f")}

@@ -182,6 +182,37 @@
       }
     },
     {
+      "id": "container_kroha",
+      "category": "containers",
+      "name": "Контейнер «Кроха»",
+      "image": "assets/container_kroha.webp",
+      "description": "Недорогой контейнер за Лайны.",
+      "price": {
+        "currency": "line",
+        "amount": "3"
+      },
+      "use": {
+        "type": "open",
+        "drops": [
+          {
+            "currency": "pride",
+            "amount": "5",
+            "chance": 70
+          },
+          {
+            "currency": "pride",
+            "amount": "10",
+            "chance": 29
+          },
+          {
+            "item": "cert_pride",
+            "qty": 1,
+            "chance": 1
+          }
+        ]
+      }
+    },
+    {
       "id": "container_opxuge9l",
       "category": "containers",
       "name": "Контейнер OPXUGE9L",
@@ -330,7 +361,79 @@
       "levels": [
         {
           "level": 1,
-          "income_per_day": "0.1"
+          "income_per_day": "0.20"
+        },
+        {
+          "level": 2,
+          "income_per_day": "0.22",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "20"
+          }
+        },
+        {
+          "level": 3,
+          "income_per_day": "0.23",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "30"
+          }
+        },
+        {
+          "level": 4,
+          "income_per_day": "0.24",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "40"
+          }
+        },
+        {
+          "level": 5,
+          "income_per_day": "0.25",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "50"
+          }
+        },
+        {
+          "level": 6,
+          "income_per_day": "0.26",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "60"
+          }
+        },
+        {
+          "level": 7,
+          "income_per_day": "0.27",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "70"
+          }
+        },
+        {
+          "level": 8,
+          "income_per_day": "0.28",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "80"
+          }
+        },
+        {
+          "level": 9,
+          "income_per_day": "0.29",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "90"
+          }
+        },
+        {
+          "level": 10,
+          "income_per_day": "0.30",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "100"
+          }
         }
       ]
     },
@@ -342,7 +445,79 @@
       "levels": [
         {
           "level": 1,
-          "income_per_day": "0.1"
+          "income_per_day": "0.20"
+        },
+        {
+          "level": 2,
+          "income_per_day": "0.22",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "20"
+          }
+        },
+        {
+          "level": 3,
+          "income_per_day": "0.23",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "30"
+          }
+        },
+        {
+          "level": 4,
+          "income_per_day": "0.24",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "40"
+          }
+        },
+        {
+          "level": 5,
+          "income_per_day": "0.25",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "50"
+          }
+        },
+        {
+          "level": 6,
+          "income_per_day": "0.26",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "60"
+          }
+        },
+        {
+          "level": 7,
+          "income_per_day": "0.27",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "70"
+          }
+        },
+        {
+          "level": 8,
+          "income_per_day": "0.28",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "80"
+          }
+        },
+        {
+          "level": 9,
+          "income_per_day": "0.29",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "90"
+          }
+        },
+        {
+          "level": 10,
+          "income_per_day": "0.30",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "100"
+          }
         }
       ]
     },
@@ -354,7 +529,79 @@
       "levels": [
         {
           "level": 1,
-          "income_per_day": "0.1"
+          "income_per_day": "0.20"
+        },
+        {
+          "level": 2,
+          "income_per_day": "0.22",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "20"
+          }
+        },
+        {
+          "level": 3,
+          "income_per_day": "0.23",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "30"
+          }
+        },
+        {
+          "level": 4,
+          "income_per_day": "0.24",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "40"
+          }
+        },
+        {
+          "level": 5,
+          "income_per_day": "0.25",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "50"
+          }
+        },
+        {
+          "level": 6,
+          "income_per_day": "0.26",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "60"
+          }
+        },
+        {
+          "level": 7,
+          "income_per_day": "0.27",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "70"
+          }
+        },
+        {
+          "level": 8,
+          "income_per_day": "0.28",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "80"
+          }
+        },
+        {
+          "level": 9,
+          "income_per_day": "0.29",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "90"
+          }
+        },
+        {
+          "level": 10,
+          "income_per_day": "0.30",
+          "upgrade_cost": {
+            "currency": "line",
+            "amount": "100"
+          }
         }
       ]
     },
@@ -464,5 +711,15 @@
       "image": "assets/tank_jikis.webp",
       "live_message": "🔴 Идёт стрим JIKIS!\n\nСмотри стрим, делай актив и получай призы в игре 🎁"
     }
-  ]
+  ],
+  "exchange": [
+    {
+      "from": "pride",
+      "to": "gold",
+      "give": 10,
+      "get": 1,
+      "min": 100
+    }
+  ],
+  "_exchange_comment": "exchange: give единиц from = get единиц to; min — минимальная сумма обмена. Сейчас 10 ПРАЙД = 1 ЗОЛОТО (100 = 10)."
 }

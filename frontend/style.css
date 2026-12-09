@@ -384,3 +384,16 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .claim-btns .btn { padding: 8px 10px; font-size: 12px; }
 .icon-btn.has-badge::after { content: attr(data-badge); position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: 8px; background: var(--red); color: #fff; font-size: 10px; font-weight: 900; display: grid; place-items: center; }
+
+/* ---------- меню ---------- */
+.profile-row #btn-admin { margin-left: auto; }
+.menu-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 12px 0; }
+.menu-row .icon-btn { min-width: 0; padding: 7px 4px; }
+.menu-row .icon-btn span { font-size: 9.5px; }
+.ex-box { display: grid; gap: 10px; }
+.ex-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 10px; background: #121820; }
+.ex-row .cur-l { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+.ex-row .icon { width: 30px; height: 30px; }
+.ex-arrow { text-align: center; font-size: 22px; color: var(--gold-1); margin: -4px 0; }
+.ex-get { font-size: 22px; font-weight: 900; color: var(--gold-1); font-variant-numeric: tabular-nums; }
+.cur { cursor: pointer; }

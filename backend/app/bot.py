@@ -15,6 +15,7 @@ router = APIRouter()
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 _domain = os.getenv("PUBLIC_URL") or os.getenv("RAILWAY_PUBLIC_DOMAIN", "")
 PUBLIC_URL = ("" if not _domain else _domain if _domain.startswith("http") else f"https://{_domain}").rstrip("/")
+BOT_USERNAME = ""
 WEBHOOK_SECRET = hashlib.sha256(f"wh:{BOT_TOKEN}".encode()).hexdigest()[:32]
 BUTTON_TEXT = os.getenv("BOT_BUTTON_TEXT", "🎮 Играть")
 WELCOME_TEXT = os.getenv("BOT_WELCOME_TEXT", "Добро пожаловать в ангар! Нажмите кнопку, чтобы открыть игру.")
@@ -30,7 +31,7 @@ async def tg(method: str, payload: dict) -> dict:
 
 
 async def setup_bot(base_url: str | None = None) -> dict:
-    global PUBLIC_URL
+    global PUBLIC_URL, BOT_USERNAME
     if base_url and not PUBLIC_URL:
         PUBLIC_URL = base_url.rstrip("/")
     if not BOT_TOKEN:
@@ -41,6 +42,10 @@ async def setup_bot(base_url: str | None = None) -> dict:
         return {"error": "нет публичного адреса"}
     wh = await tg("setWebhook", {"url": f"{PUBLIC_URL}/tg/webhook", "secret_token": WEBHOOK_SECRET,
                                  "allowed_updates": ["message", "my_chat_member"], "drop_pending_updates": True})
+    me = await tg("getMe", {})
+    BOT_USERNAME = (me.get("result") or {}).get("username", "")
+    await tg("setMyCommands", {"commands": [{"command": "start", "description": "Играть"},
+                                            {"command": "support", "description": "Написать в поддержку"}]})
     mb = await tg("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "Играть",
                                                         "web_app": {"url": PUBLIC_URL}}})
     print(f"Бот подключён: {PUBLIC_URL} setWebhook={wh} menu={mb}", flush=True)
@@ -79,7 +84,19 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str | None 
     if chat_id and chat.get("type") == "private":
         u = msg.get("from") or {}
         subscribe(chat_id, u.get("username"), u.get("first_name"))
-    if chat_id and text.startswith(("/start", "/play")):
+    if not chat_id or chat.get("type") != "private":
+        return {"ok": True}
+    from . import support
+    if text in ("/start support", "/support"):
+        await tg("sendMessage", {"chat_id": chat_id, "text": support.INTRO})
+        return {"ok": True}
+    if not text.startswith("/"):
+        if chat_id in support.admin_chats():
+            await support.from_admin(msg)
+        else:
+            await support.from_player(msg)
+        return {"ok": True}
+    if text.startswith(("/start", "/play")):
         await tg("sendMessage", {
             "chat_id": chat_id, "text": WELCOME_TEXT,
             "reply_markup": {"inline_keyboard": [[{"text": BUTTON_TEXT, "web_app": {"url": PUBLIC_URL}}]]},

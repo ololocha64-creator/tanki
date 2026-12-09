@@ -690,6 +690,60 @@
     } catch (e) { toast(e.message, true); }
   }
 
+
+  // ---------- обмен валют ----------
+  function openExchange(pref) {
+    const rules = catalog.exchange || [];
+    if (!rules.length) return toast("Обмен пока недоступен", true);
+    const r = rules.find((x) => x.from === pref) || rules[0];
+    const from = catalog.currencies.find((c) => c.id === r.from), to = catalog.currencies.find((c) => c.id === r.to);
+    const have = Math.floor(Number(state.balances[r.from] || 0));
+    const maxAmt = Math.floor(have / r.give) * r.give;
+    openSheet(`
+      <h3>ОБМЕН</h3>
+      <p class="btn-note">${r.give} ${esc(from.name)} = ${r.get} ${esc(to.name)} · минимум ${r.min} ${esc(from.name)}</p>
+      <div class="ex-box">
+        <div class="ex-row"><span class="cur-l">${icon(from.image)}${esc(from.name)}</span><span class="btn-note">на балансе ${fmt(state.balances[r.from] || 0)}</span></div>
+        <input id="ex-amount" class="inp" inputmode="numeric" placeholder="Сколько ${esc(from.name)} обменять" value="${maxAmt >= r.min ? maxAmt : ""}">
+        <div class="chips">${[100, 500, 1000].map((n) => `<button class="chip" data-exset="${n}">${n}</button>`).join("")}
+          <button class="chip" data-exset="${maxAmt}">ВСЁ (${maxAmt})</button></div>
+        <div class="ex-arrow">⬇</div>
+        <div class="ex-row"><span class="cur-l">${icon(to.image)}${esc(to.name)}</span><span class="ex-get" id="ex-get">0</span></div>
+        <div id="ex-err" class="err-text"></div>
+        <button class="btn block" id="ex-go" data-exfrom="${r.from}" data-exto="${r.to}">ОБМЕНЯТЬ</button>
+      </div>`);
+    const upd = () => {
+      const a = parseInt($("#ex-amount").value, 10) || 0;
+      $("#ex-get").textContent = fmt(Math.floor(a / r.give) * r.get);
+      let err = "";
+      if (a && a < r.min) err = `Минимум ${r.min}`;
+      else if (a % r.give) err = `Сумма должна быть кратна ${r.give}`;
+      else if (a > have) err = `Не хватает ${from.name}`;
+      $("#ex-err").textContent = err;
+      $("#ex-go").disabled = !a || !!err;
+    };
+    $("#ex-amount").addEventListener("input", upd);
+    upd();
+    window.__exUpd = upd;
+  }
+  async function doExchange(src, dst) {
+    const amount = parseInt($("#ex-amount").value, 10) || 0;
+    try {
+      state = await api("/exchange", { method: "POST", body: JSON.stringify({ from_currency: src, to_currency: dst, amount }) });
+      syncedAt = Date.now(); renderAll(); bumpCurrency(dst);
+      toast(`Обменяно: ${fmt(amount)} ${curName(src)} → ${fmt(state.result.received)} ${curName(dst)}`);
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      openExchange(src);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // ---------- поддержка ----------
+  function openSupport() {
+    const url = catalog.support_url;
+    if (!url) return toast("Поддержка будет доступна после подключения бота", true);
+    if (tg && tg.openTelegramLink && url.startsWith("https://t.me/")) tg.openTelegramLink(url); else window.open(url, "_blank");
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -711,6 +765,15 @@
     if (e.target.closest("[data-sheet-close]")) return closeSheet();
     const pl = e.target.closest("[data-player]");
     if (pl) return openPlayer(pl.dataset.player);
+    const xs = e.target.closest("[data-exset]");
+    if (xs) { $("#ex-amount").value = xs.dataset.exset; return window.__exUpd && window.__exUpd(); }
+    const xg = e.target.closest("#ex-go");
+    if (xg) return doExchange(xg.dataset.exfrom, xg.dataset.exto);
+    const cc = e.target.closest(".cur[data-cur]");
+    if (cc && (catalog.exchange || []).some((x) => x.from === cc.dataset.cur || x.to === cc.dataset.cur)) {
+      const r = catalog.exchange.find((x) => x.from === cc.dataset.cur || x.to === cc.dataset.cur);
+      return openExchange(r.from);
+    }
     const cl = e.target.closest("[data-claim]");
     if (cl) return createClaim(cl.dataset.claim);
     const cd = e.target.closest("[data-cdone]");
@@ -744,6 +807,8 @@
   $("#btn-admin").addEventListener("click", openAdmin);
   $("#btn-top").addEventListener("click", openTop);
   $("#btn-streams").addEventListener("click", openStreams);
+  $("#btn-exchange").addEventListener("click", () => openExchange("pride"));
+  $("#btn-support").addEventListener("click", openSupport);
   $("#case-skip").addEventListener("click", () => caseFinish && caseFinish());
   $("#admin-me").addEventListener("click", () => openPlayer(state.profile.id));
   $("#admin-q").addEventListener("input", (e) => { clearTimeout(adminTimer); adminTimer = setTimeout(() => loadPlayers(e.target.value), 300); });

@@ -122,7 +122,10 @@ def run(player_id: str, action=None, ident: Identity | None = None, must_exist: 
 
 @app.get("/api/catalog")
 def catalog():
-    return CATALOG.raw
+    from . import bot
+    from .claims import SUPPORT_URL
+    support = SUPPORT_URL or (f"https://t.me/{bot.BOT_USERNAME}?start=support" if bot.BOT_USERNAME else "")
+    return {**CATALOG.raw, "support_url": support}
 
 
 @app.get("/api/state")
@@ -150,6 +153,18 @@ class BuyIn(BaseModel):
 @app.post("/api/items/{item_id}/buy")
 def buy(item_id: str, body: BuyIn, ident: Identity = Depends(current_identity)):
     return run(ident.id, lambda db, now: eco.buy_item(db, ident.id, item_id, body.qty, now), ident=ident)
+
+
+class ExchangeIn(BaseModel):
+    from_currency: str
+    to_currency: str
+    amount: int
+
+
+@app.post("/api/exchange")
+def do_exchange(body: ExchangeIn, ident: Identity = Depends(current_identity)):
+    return run(ident.id, lambda db, now: eco.exchange(db, ident.id, body.from_currency, body.to_currency,
+                                                      body.amount, now), ident=ident)
 
 
 class NicknameIn(BaseModel):

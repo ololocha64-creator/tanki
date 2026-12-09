@@ -44,9 +44,9 @@ def test_four_currencies_start_at_zero(db):
 
 
 def test_daily_income_all_tanks(db):
-    # 3 × 0.1 + 0.2 = 0.5 Лайна в сутки
+    # 4 × 0.2 = 0.8 Лайна в сутки
     eco.accrue_all(db, PID, T0 + timedelta(days=1))
-    assert bal(db) == Decimal("0.5")
+    assert bal(db) == Decimal("0.8")
 
 
 def test_no_double_accrual(db):
@@ -54,14 +54,14 @@ def test_no_double_accrual(db):
     eco.accrue_all(db, PID, t)
     eco.accrue_all(db, PID, t)            # повторный вход в тот же момент
     eco.accrue_all(db, PID, t - timedelta(hours=5))  # часы «ушли назад»
-    assert bal(db) == Decimal("1.0")
+    assert bal(db) == Decimal("1.6")
 
 
 def test_split_accrual_equals_single(db):
     # 100 суток почасовых входов: остаток переносится, потеря не накапливается
     for h in range(1, 24 * 100 + 1):
         eco.accrue_all(db, PID, T0 + timedelta(hours=h))
-    assert Decimal("50") - bal(db) < Decimal("0.0000001")  # < 1e-8 на танк, не растёт со временем
+    assert Decimal("80") - bal(db) < Decimal("0.0000001")  # < 1e-8 на танк, не растёт со временем
 
 
 def test_upgrade_table_matches_spec():
@@ -74,8 +74,6 @@ def test_upgrade_table_matches_spec():
         assert t.levels[lvl].cost_amount == cost
         assert t.levels[lvl].cost_currency == "line"
         assert t.levels[lvl].income_per_day == Decimal(inc)
-    for tid in ("tank_1", "tank_2", "tank_3"):
-        assert CATALOG.tanks[tid].levels[1].income_per_day == Decimal("0.1")
 
 
 def test_upgrade_insufficient_funds(db):
@@ -102,16 +100,41 @@ def test_full_upgrade_path(db):
 def test_upgrade_accrues_old_rate_first(db):
     eco.change_balance(db, PID, "line", Decimal(20), "grant", "test", T0)
     pt = tank4(db)
-    eco.upgrade_tank(db, PID, pt.id, T0 + timedelta(days=1))   # +0.5 по старым ставкам, −20
-    eco.accrue_all(db, PID, T0 + timedelta(days=2))            # 0.3 + 0.22
-    assert bal(db) == Decimal("0.5") + Decimal("0.52")
+    eco.upgrade_tank(db, PID, pt.id, T0 + timedelta(days=1))   # +0.8 по старым ставкам, −20
+    eco.accrue_all(db, PID, T0 + timedelta(days=2))            # 0.6 + 0.22
+    assert bal(db) == Decimal("0.8") + Decimal("0.82")
 
 
-def test_basic_tanks_not_upgradable(db):
+def test_all_tanks_upgrade_like_jikis(db):
+    j = CATALOG.tanks["tank_4"].levels
+    for tid in ("tank_1", "tank_2", "tank_3"):
+        assert CATALOG.tanks[tid].levels == j
+    eco.change_balance(db, PID, "line", Decimal(20), "grant", "test", T0)
     pt = db.execute(select(PlayerTank).where(PlayerTank.tank_id == "tank_1")).scalar_one()
+    eco.upgrade_tank(db, PID, pt.id, T0)
+    assert pt.level == 2 and eco.income_per_day(pt) == Decimal("0.22")
+
+
+def test_kroha_and_exchange(db):
+    k = CATALOG.items["container_kroha"]
+    assert k["price"] == {"currency": "line", "amount": "3"}
+    assert [(d.get("amount") or d.get("item"), d["chance"]) for d in k["use"]["drops"]] == [("5", 70), ("10", 29), ("cert_pride", 1)]
+    eco.change_balance(db, PID, "line", Decimal(6), "grant", "test", T0)
+    eco.buy_item(db, PID, "container_kroha", 2, T0)
+    assert bal(db) == 0 and eco._item_qty(db, PID, "container_kroha") == 2
+    r = eco.open_container(db, PID, "container_kroha", T0, rng=lambda k: 0)
+    assert r["reward"]["amount"] == "5" and bal(db, "pride") == 5
+    eco.change_balance(db, PID, "pride", Decimal(250), "grant", "test", T0)
+    for bad in (50, 105):
+        with pytest.raises(eco.EconomyError):
+            eco.exchange(db, PID, "pride", "gold", bad, T0)       # меньше 100 / не кратно 10
+    r = eco.exchange(db, PID, "pride", "gold", 250, T0)
+    assert r["received"] == "25" and bal(db, "pride") == 5 and bal(db, "gold") == 25
     with pytest.raises(eco.EconomyError) as e:
-        eco.upgrade_tank(db, PID, pt.id, T0)
-    assert e.value.code == "max_level"
+        eco.exchange(db, PID, "pride", "gold", 100, T0)
+    assert e.value.code == "insufficient_funds"
+    with pytest.raises(eco.EconomyError):
+        eco.exchange(db, PID, "gold", "pride", 100, T0)           # обратного обмена нет
 
 
 def test_certificate_use_not_invented(db):
@@ -340,3 +363,39 @@ def test_broadcast_sending(monkeypatch):
         assert db.get(BotSubscriber, 2).active is False                  # заблокировавший бота помечен
     kb = calls[0]["reply_markup"]["inline_keyboard"]
     assert kb[0][0]["url"].startswith("https://www.tiktok.com/") and kb[1][0]["web_app"]["url"] == "https://game.example"
+
+
+def test_support_relay(monkeypatch):
+    import asyncio
+    from app import support, bot
+    from app.db import Player
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(support, "SessionLocal", SL)
+    monkeypatch.setattr(support, "ADMIN_IDS", {"tg:1"})
+    with SL() as db, db.begin():
+        db.add(Player(id="tg:500", created_at=T0, nickname="Вася"))
+    sent, counter = [], iter(range(100, 1000))
+
+    async def fake_tg(method, payload):
+        sent.append((method, payload))
+        return {"ok": True, "result": {"message_id": next(counter)}}
+    monkeypatch.setattr(bot, "tg", fake_tg)
+
+    # игрок пишет в бота
+    asyncio.run(support.from_player({"chat": {"id": 500}, "from": {"username": "vasya"}, "message_id": 7, "text": "не пришёл пас"}))
+    assert sent[0][0] == "sendMessage" and sent[0][1]["chat_id"] == 1 and "Вася (@vasya)" in sent[0][1]["text"]
+    assert sent[1] == ("copyMessage", {"chat_id": 1, "from_chat_id": 500, "message_id": 7})
+    assert sent[2][1]["chat_id"] == 500 and "передано" in sent[2][1]["text"]
+    copied_id = 101
+    sent.clear()
+    # админ отвечает реплаем на скопированное сообщение
+    asyncio.run(support.from_admin({"chat": {"id": 1}, "message_id": 55, "text": "Уже начислил!",
+                                    "reply_to_message": {"message_id": copied_id}}))
+    assert sent[0] == ("sendMessage", {"chat_id": 500, "text": "💬 Поддержка:\n\nУже начислил!"})
+    assert "Доставлено" in sent[1][1]["text"]
+    sent.clear()
+    # ответ без reply — подсказка админу
+    asyncio.run(support.from_admin({"chat": {"id": 1}, "message_id": 56, "text": "привет"}))
+    assert sent[0][1]["chat_id"] == 1 and "Reply" in sent[0][1]["text"]
