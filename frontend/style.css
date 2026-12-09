@@ -397,3 +397,56 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .ex-arrow { text-align: center; font-size: 22px; color: var(--gold-1); margin: -4px 0; }
 .ex-get { font-size: 22px; font-weight: 900; color: var(--gold-1); font-variant-numeric: tabular-nums; }
 .cur { cursor: pointer; }
+
+/* ================= аккуратная вёрстка (v2) ================= */
+.topbar { gap: 5px; padding: calc(6px + var(--safe-t)) 8px 7px; border-bottom-color: rgba(224,169,58,.25); }
+.cur { padding: 4px 6px 4px 4px; gap: 5px; border-radius: 12px; }
+.cur .icon { width: 26px; height: 26px; flex: 0 0 26px; }
+.cur .meta { overflow: hidden; }
+.cur .name { font-size: 8px; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .9; }
+.cur .val { font-size: 13px; line-height: 1.1; }
+
+.profile-row { padding: 10px 12px 0; gap: 8px; }
+.nick-chip { height: 40px; padding: 4px 12px 4px 4px; border-radius: 12px; }
+.nick-ava { width: 30px; height: 30px; flex-basis: 30px; border-radius: 9px; font-size: 14px; }
+#nick-text { font-size: 14px; }
+.nick-edit { font-size: 12px; opacity: .6; }
+
+.icon-btn { border-radius: 12px; background: linear-gradient(180deg, rgba(38,45,55,.92), rgba(16,21,27,.95));
+  box-shadow: inset 0 0 0 1px rgba(224,169,58,.45), 0 4px 10px rgba(0,0,0,.35); }
+.icon-btn:active { transform: scale(.96); }
+.profile-row .icon-btn { height: 40px; min-width: 56px; justify-content: center; }
+.menu-row { gap: 6px; padding: 8px 12px 0; }
+.menu-row .icon-btn { height: 52px; justify-content: center; gap: 3px; }
+.menu-row .icon-btn b { font-size: 18px; }
+.menu-row .icon-btn span { font-size: 9px; letter-spacing: .05em; white-space: nowrap; }
+
+.hangar { padding: 14px 12px calc(96px + var(--safe-b)); }
+.section-title { margin: 2px 2px 10px; }
+.section-title span { font-size: 15px; letter-spacing: .2em; }
+.section-title small { font-size: 11px; color: #c3cbd6; background: rgba(8,11,15,.6); padding: 3px 8px; border-radius: 8px; }
+.tank-list { gap: 10px; }
+.tank { grid-template-columns: 92px 1fr; gap: 10px; padding: 10px;
+  background: linear-gradient(180deg, rgba(34,41,50,.94), rgba(14,18,23,.96)); }
+.tank .pic { height: 76px; }
+.tank h3 { font-size: 15px; margin: 0 0 2px; }
+.tank .row { gap: 6px; }
+.lvl { font-size: 10px; padding: 2px 6px; }
+.income { font-size: 12.5px; }
+.pips { gap: 2px; margin: 7px 0 8px; }
+.pips i { height: 4px; }
+.tank .btn { padding: 7px 12px; font-size: 11.5px; border-radius: 8px; }
+
+/* неактивные кнопки — спокойные, без «серого кирпича» */
+.btn[disabled] { filter: none; background: #1b222b; color: #7f8a98; text-shadow: none;
+  box-shadow: inset 0 0 0 1px #313b47; }
+
+.bottombar { padding: 8px 12px calc(10px + var(--safe-b)); }
+.btn-storage { height: 52px; border-radius: 14px; font-size: 17px; letter-spacing: .2em; }
+.btn-storage-icon svg { width: 22px; height: 22px; }
+
+@media (max-width: 360px) {
+  .cur .icon { width: 22px; height: 22px; flex-basis: 22px; }
+  .cur .val { font-size: 12px; }
+  .menu-row .icon-btn span { font-size: 8px; }
+}

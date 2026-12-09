@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import select, update
@@ -254,6 +254,30 @@ def admin_set_nickname(player_id: str, body: NicknameIn, admin: str = Depends(re
         return {"nickname": prof.set_nickname(db, player_id, body.nickname, f"admin:{admin}", now)}
     run(player_id, act, must_exist=True)
     return admin_player(player_id, admin)
+
+
+def _asset_version() -> str:
+    """Версия клиента: меняется при каждом изменении app.js/style.css — Telegram не будет держать старую копию."""
+    import hashlib
+    h = hashlib.sha1()
+    for name in ("app.js", "style.css"):
+        f = FRONTEND_DIR / name
+        if f.exists():
+            h.update(f.read_bytes())
+    return h.hexdigest()[:10]
+
+
+ASSET_VERSION = _asset_version() if FRONTEND_DIR.exists() else "dev"
+NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"}
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/index.html", include_in_schema=False)
+def index():
+    html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+    html = html.replace('href="style.css"', f'href="style.css?v={ASSET_VERSION}"')
+    html = html.replace('src="app.js"', f'src="app.js?v={ASSET_VERSION}"')
+    return HTMLResponse(html, headers=NO_CACHE)
 
 
 if FRONTEND_DIR.exists():

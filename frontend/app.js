@@ -770,9 +770,9 @@
     const xg = e.target.closest("#ex-go");
     if (xg) return doExchange(xg.dataset.exfrom, xg.dataset.exto);
     const cc = e.target.closest(".cur[data-cur]");
-    if (cc && (catalog.exchange || []).some((x) => x.from === cc.dataset.cur || x.to === cc.dataset.cur)) {
-      const r = catalog.exchange.find((x) => x.from === cc.dataset.cur || x.to === cc.dataset.cur);
-      return openExchange(r.from);
+    if (cc) {   // нажатие на любую монету открывает обмен (если для неё есть правило — его, иначе основной)
+      const r = (catalog.exchange || []).find((x) => x.from === cc.dataset.cur || x.to === cc.dataset.cur);
+      return openExchange(r ? r.from : "pride");
     }
     const cl = e.target.closest("[data-claim]");
     if (cl) return createClaim(cl.dataset.claim);
