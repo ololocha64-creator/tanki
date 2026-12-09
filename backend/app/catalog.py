@@ -45,6 +45,7 @@ class Catalog:
     def raw_tank(self, tank_id: str) -> dict:
         return next((t for t in self.raw.get("tanks", []) if t["id"] == tank_id), {})
     passes: dict[str, dict] = field(default_factory=dict)
+    milestones: list[dict] = field(default_factory=list)
 
 
 def rarity(chance) -> str:
@@ -127,6 +128,10 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
     cat.streams = {st["id"]: st for st in raw.get("streams", [])}
     cat.exchange = {(e["from"], e["to"]): e for e in raw.get("exchange", [])}
     cat.passes = {ps["id"]: ps for ps in raw.get("passes", [])}
+    cat.milestones = raw.get("milestones", [])
+    for m in cat.milestones:
+        if m["counts_opened"] not in cat.items or m["reward"]["item"] not in cat.items or int(m["every"]) < 1:
+            raise ValueError(f"Шкала {m['id']}: неверные настройки")
     for ps in cat.passes.values():
         if int(ps.get("price_stars", 0)) < 1 or not ps.get("rewards"):
             raise ValueError(f"Пропуск {ps['id']}: нет цены или наград")

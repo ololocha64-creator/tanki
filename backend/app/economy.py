@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .catalog import CATALOG, Catalog
-from .db import Balance, InventoryItem, Player, PlayerTank, Transaction, UpgradeLog
+from .db import Balance, InventoryItem, Player, PlayerCounter, PlayerTank, Transaction, UpgradeLog
 
 SECONDS_PER_DAY = Decimal(86400)
 Q = Decimal("0.00000001")
@@ -238,8 +238,46 @@ def open_container(db: Session, player_id: str, item_id: str, now: datetime,
         c = cat.currencies[d["currency"]]
         reward = {"kind": "currency", "id": d["currency"], "amount": format(amount.normalize(), "f"),
                   "name": c["name"], "image": c.get("image")}
-    return {"opened": item_id, "drop_index": idx, "reward": reward,
+    bonus = _advance_milestones(db, player_id, item_id, now, cat)
+    return {"opened": item_id, "drop_index": idx, "reward": reward, "bonus": bonus,
             "left": _item_qty(db, player_id, item_id)}
+
+
+def _counter(db: Session, player_id: str, key: str) -> PlayerCounter:
+    c = db.execute(select(PlayerCounter).where(PlayerCounter.player_id == player_id,
+                                               PlayerCounter.key == key)).scalar_one_or_none()
+    if c is None:
+        c = PlayerCounter(player_id=player_id, key=key, value=0, total=0)
+        db.add(c)
+        db.flush()
+    return c
+
+
+def _advance_milestones(db: Session, player_id: str, opened_item: str, now: datetime, cat: Catalog = CATALOG) -> list[dict]:
+    """Шкалы: каждое открытие нужного контейнера +1; на `every` — автоматическая награда."""
+    out = []
+    for m in cat.milestones:
+        if m["counts_opened"] != opened_item:
+            continue
+        c = _counter(db, player_id, m["id"])
+        c.value += 1
+        c.total += 1
+        if c.value >= int(m["every"]):
+            c.value -= int(m["every"])
+            r = m["reward"]
+            change_item(db, player_id, r["item"], int(r.get("qty", 1)), "milestone", f"milestone:{m['id']}", now, cat)
+            out.append({"milestone": m["id"], "item": r["item"], "qty": int(r.get("qty", 1)),
+                        "name": cat.items[r["item"]]["name"]})
+    return out
+
+
+def milestones_status(db: Session, player_id: str, cat: Catalog = CATALOG) -> list[dict]:
+    res = []
+    for m in cat.milestones:
+        c = db.execute(select(PlayerCounter).where(PlayerCounter.player_id == player_id,
+                                                   PlayerCounter.key == m["id"])).scalar_one_or_none()
+        res.append({"id": m["id"], "value": c.value if c else 0, "every": int(m["every"]), "total": c.total if c else 0})
+    return res
 
 
 def _has_tank(db: Session, player_id: str, tank_id: str) -> bool:

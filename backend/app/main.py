@@ -105,6 +105,7 @@ def build_state(db, player_id: str, now) -> dict:
                           .order_by(UpgradeLog.id.desc()).limit(50)).scalars()]
 
     return {"server_time": now.isoformat() + "Z", "balances": balances, "passes": passes.pass_status(db, player_id, now),
+            "milestones": eco.milestones_status(db, player_id),
             "tanks": tanks, "locked_tanks": locked, "inventory": inventory, "upgrades": upgrades}
 
 

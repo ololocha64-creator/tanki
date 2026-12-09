@@ -211,6 +211,17 @@ class ManualDonation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class PlayerCounter(Base):
+    """Прогресс игрока по шкалам (например, сколько контейнеров «Прайд» открыто к следующей «САНТА»)."""
+    __tablename__ = "player_counters"
+    __table_args__ = (UniqueConstraint("player_id", "key"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    key: Mapped[str] = mapped_column(String(64))
+    value: Mapped[int] = mapped_column(Integer, default=0)
+    total: Mapped[int] = mapped_column(Integer, default=0)
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _add_missing_columns()

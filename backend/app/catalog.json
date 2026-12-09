@@ -196,6 +196,46 @@
       }
     },
     {
+      "id": "container_santa",
+      "category": "containers",
+      "name": "Контейнер «САНТА»",
+      "image": "assets/container_santa.webp",
+      "description": "Не продаётся. Выдаётся за каждые 12 открытых контейнеров «Прайд».",
+      "use": {
+        "type": "open",
+        "drops": [
+          {
+            "item": "container_mega",
+            "qty": 1,
+            "chance": 5
+          },
+          {
+            "item": "cert_box",
+            "qty": 1,
+            "chance": 5
+          },
+          {
+            "currency": "pride",
+            "amount": "12750",
+            "chance": 5
+          },
+          {
+            "currency": "pride",
+            "amount": "100",
+            "chance": 85
+          }
+        ]
+      }
+    },
+    {
+      "id": "container_mega",
+      "category": "containers",
+      "name": "Мега контейнер",
+      "image": "assets/container_mega.webp",
+      "description": "Содержимое ожидает согласования с заказчиком.",
+      "use": null
+    },
+    {
       "id": "container_kroha",
       "category": "containers",
       "name": "Контейнер «Кроха»",
@@ -894,5 +934,18 @@
     "min_uah": 10,
     "max_uah": 20000
   },
-  "_line_shop_comment": "line_shop: покупка Лайнов за гривны в боте. Оплата на карту/банку monobank (PAYMENT_CARD, PAYMENT_JAR_URL), зачисляет админ."
+  "_line_shop_comment": "line_shop: покупка Лайнов за гривны в боте. Оплата на карту/банку monobank (PAYMENT_CARD, PAYMENT_JAR_URL), зачисляет админ.",
+  "milestones": [
+    {
+      "id": "santa",
+      "title": "Контейнер «САНТА»",
+      "counts_opened": "container_pride",
+      "every": 12,
+      "reward": {
+        "item": "container_santa",
+        "qty": 1
+      }
+    }
+  ],
+  "_milestones_comment": "milestones: за каждые `every` открытых контейнеров `counts_opened` игрок автоматически получает reward. Прогресс показывается шкалой в ангаре."
 }

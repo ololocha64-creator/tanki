@@ -596,3 +596,23 @@ def test_donation_counter(monkeypatch):
         r = c.post(f"/api/admin/donations/{mid}/delete", headers=boss)
         assert r.json()["donated"]["uah"] == 0
         assert c.get("/api/admin/donations", headers={"X-Player-Id": "a"}).status_code == 403
+
+
+def test_santa_milestone(db):
+    s = CATALOG.items["container_santa"]
+    assert "price" not in s
+    assert [(d.get("item") or d.get("amount"), d["chance"]) for d in s["use"]["drops"]] == \
+        [("container_mega", 5), ("cert_box", 5), ("12750", 5), ("100", 85)]
+    eco.change_item(db, PID, "container_pride", 25, "grant", "test", T0)
+    bonuses = []
+    for _ in range(25):
+        r = eco.open_container(db, PID, "container_pride", T0, rng=lambda k: 0)
+        bonuses += r["bonus"]
+    assert len(bonuses) == 2 and bonuses[0]["item"] == "container_santa"
+    assert eco._item_qty(db, PID, "container_santa") == 2
+    st = eco.milestones_status(db, PID)
+    assert st == [{"id": "santa", "value": 1, "every": 12, "total": 25}]
+    r = eco.open_container(db, PID, "container_santa", T0, rng=lambda k: 9999)   # последний слот: 100 прайд
+    assert r["reward"]["amount"] == "100" and r["bonus"] == []
+    with pytest.raises(eco.EconomyError):
+        eco.buy_item(db, PID, "container_santa", 1, T0)                         # не продаётся

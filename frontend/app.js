@@ -634,11 +634,13 @@
       state = res; syncedAt = Date.now(); renderAll();
       if (r.reward.kind === "currency") bumpCurrency(r.reward.id);
       if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      if ((r.bonus || []).length) setTimeout(() => toast(`🎅 +${r.bonus[0].qty} ${r.bonus[0].name} — уже на складе!`), 600);
       const x = dropInfo(win, r.reward.amount);
       $("#case-result").style.setProperty("--rc", rarity(win.rarity));
       $("#case-result").innerHTML = `
         <div class="big">+${esc(x.label)}</div>
         <div class="sub">Осталось контейнеров: ${r.left}</div>
+        ${(r.bonus || []).map((b) => `<div class="bonus">🎅 Шкала заполнена: +${b.qty} ${esc(b.name)}!</div>`).join("")}
         <div class="two">
           <button class="btn" id="case-close">ЗАБРАТЬ</button>
           <button class="btn" id="case-again" ${r.left > 0 ? "" : "disabled"}>ОТКРЫТЬ ЕЩЁ</button>
@@ -1041,6 +1043,28 @@
     } catch (e) { toast(e.message, true); }
   }
 
+
+  // ---------- шкалы (контейнер «САНТА» за 12 «Прайд») ----------
+  function renderMilestones() {
+    const box = $("#milestones");
+    if (!box) return;
+    const defs = catalog.milestones || [];
+    box.innerHTML = defs.map((m) => {
+      const st = (state.milestones || []).find((x) => x.id === m.id) || { value: 0, every: m.every };
+      const reward = catalog.items.find((i) => i.id === m.reward.item);
+      const src = catalog.items.find((i) => i.id === m.counts_opened);
+      const have = state.inventory[m.reward.item] || 0;
+      const pct = Math.round((st.value / st.every) * 100);
+      return `<div class="ms frame" data-item="${esc(m.reward.item)}">
+        ${icon(reward.image, "ms-pic")}
+        <div class="ms-body">
+          <div class="ms-t">${esc(m.title || reward.name)} ${have ? `<span class="ms-have">в складе: ${have}</span>` : ""}</div>
+          <div class="ms-s">Откройте ${st.every} контейнеров ${esc(src.name.replace(/^Контейнер\s*/, ""))}</div>
+          <div class="ms-bar"><i style="width:${pct}%"></i><span>${st.value} / ${st.every}</span></div>
+        </div></div>`;
+    }).join("");
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -1138,7 +1162,7 @@
   $("#admin-q").addEventListener("input", (e) => { clearTimeout(adminTimer); adminTimer = setTimeout(() => loadPlayers(e.target.value), 300); });
 
   function renderAll() {
-    renderProfile(); renderTanks(); tickCurrencies(); renderPassBadge();
+    renderProfile(); renderMilestones(); renderTanks(); tickCurrencies(); renderPassBadge();
     if (!$("#pass").classList.contains("hidden")) renderPass();
     if (!$("#storage").classList.contains("hidden")) renderStorage();
   }
