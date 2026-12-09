@@ -454,7 +454,7 @@ def test_rain_tank_from_container(db):
     eco.change_item(db, PID, "cert_rain", 5, "grant", "test", T0)
     eco.use_item(db, PID, "cert_rain", T0)                        # 5 Rain -> контейнер
     r = eco.use_item(db, PID, "container_rain", T0)               # открыть -> танк 100%
-    assert r["reward"]["kind"] == "tank" and r["reward"]["name"] == "RyAdOvOi_Rain"
+    assert r["reward"]["kind"] == "tank" and r["reward"]["name"] == "BYMERIST"
     st = main.build_state(db, PID, T0)
     assert st["locked_tanks"] == [] and any(t["tank_id"] == "tank_rain" and t["level"] == 1 for t in st["tanks"])
     eco.accrue_all(db, PID, T0 + timedelta(days=1))

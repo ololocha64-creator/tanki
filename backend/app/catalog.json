@@ -333,7 +333,7 @@
       "category": "containers",
       "name": "Контейнер «BYMERIST»",
       "image": "assets/container_rain.webp",
-      "description": "Активируется 5 сертификатами «BMW». Внутри — танк «RyAdOvOi_Rain».",
+      "description": "Активируется 5 сертификатами «BMW». Внутри — танк «BYMERIST».",
       "use": {
         "type": "open",
         "drops": [
@@ -721,7 +721,7 @@
     },
     {
       "id": "tank_rain",
-      "name": "RyAdOvOi_Rain",
+      "name": "BYMERIST",
       "image": "assets/tank_rain.webp",
       "income_currency": "line",
       "locked_hint": "Соберите 5 сертификатов «BMW», активируйте и откройте контейнер «BYMERIST».",
