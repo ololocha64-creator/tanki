@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .catalog import CATALOG, Catalog
-from .db import Balance, InventoryItem, Player, PlayerCounter, PlayerTank, Transaction, UpgradeLog
+from .db import Balance, ClickerState, InventoryItem, Player, PlayerCounter, PlayerTank, Transaction, UpgradeLog
 
 SECONDS_PER_DAY = Decimal(86400)
 Q = Decimal("0.00000001")
@@ -306,3 +306,84 @@ def exchange(db: Session, player_id: str, src: str, dst: str, amount: int, now: 
     change_balance(db, player_id, src, -Decimal(amount), "exchange", ref, now, cat)
     change_balance(db, player_id, dst, received, "exchange", ref, now, cat)
     return {"exchanged": src, "amount": str(amount), "to": dst, "received": format(received, "f")}
+
+
+
+def clicker_taps(db: Session, player_id: str, taps: int, now: datetime, cat: Catalog = CATALOG) -> dict:
+    """Нажатия по снежному шару. Сервер засчитывает не больше max_taps_per_sec в секунду."""
+    cfg = cat.raw.get("clicker")
+    if not cfg:
+        raise EconomyError("no_clicker", "Кликер выключен", 404)
+    rate = Decimal(str(cfg.get("max_taps_per_sec", 8)))
+    cap = rate * Decimal(str(cfg.get("burst_seconds", 5)))
+    st = db.get(ClickerState, player_id)
+    if st is None:
+        st = ClickerState(player_id=player_id, last_at=now, allowance=cap, total=0)
+        db.add(st)
+    elapsed = Decimal(max(0.0, (now - st.last_at).total_seconds()))
+    allowance = min(cap, Decimal(st.allowance or 0) + elapsed * rate)
+    taps = max(0, min(int(taps), 500))
+    accepted = min(taps, int(allowance))
+    st.allowance = allowance - accepted
+    st.last_at = now
+    st.total = (st.total or 0) + accepted
+    gained = Decimal(cfg["per_tap"]) * accepted
+    if gained > 0:
+        change_balance(db, player_id, cfg["currency"], gained, "clicker", None, now, cat)
+    return {"accepted": accepted, "sent": taps, "gained": format(gained.normalize(), "f") if gained else "0",
+            "total_taps": st.total}
+
+
+def use_many(db: Session, player_id: str, item_id: str, count: int, now: datetime, cat: Catalog = CATALOG) -> dict:
+    """«Использовать все» для сертификатов и «Открыть ×5» для контейнеров — одной транзакцией."""
+    item = cat.items.get(item_id)
+    if item is None or not item.get("use"):
+        raise EconomyError("use_not_configured", "Этот предмет нельзя использовать", 409)
+    kind = item["use"]["type"]
+    if kind == "craft":
+        possible = _item_qty(db, player_id, item_id) // int(item["use"]["cost"])
+        count = possible if count <= 0 else min(count, possible)
+        if count < 1:
+            raise EconomyError("not_enough_items", f"Нужно {item['use']['cost']} шт.", 409)
+        res = [use_item(db, player_id, item_id, now, cat) for _ in range(count)]
+        return {"crafted": item["use"]["result"], "qty": sum(r["qty"] for r in res), "spent": sum(r["spent"] for r in res),
+                "name": cat.items[item["use"]["result"]]["name"], "times": count}
+    if kind == "open":
+        if any("tank" in d for d in item["use"]["drops"]):
+            raise EconomyError("one_by_one", "Этот контейнер открывается по одному", 409)
+        if not 1 <= count <= 10:
+            raise EconomyError("bad_count", "Можно открыть от 1 до 10 за раз", 400)
+        if _item_qty(db, player_id, item_id) < count:
+            raise EconomyError("not_enough_items", f"Нужно {count} контейнеров на складе", 409)
+        res = [open_container(db, player_id, item_id, now, cat) for _ in range(count)]
+        return {"opened": item_id, "results": [{"drop_index": r["drop_index"], "reward": r["reward"]} for r in res],
+                "bonus": [b for r in res for b in r["bonus"]], "left": _item_qty(db, player_id, item_id)}
+    raise EconomyError("use_not_implemented", "Тип использования не поддерживается", 501)
+
+
+def purchase_stats(db: Session, since: datetime | None, cat: Catalog = CATALOG) -> dict:
+    """Что куплено за валюту (по журналу операций kind=buy)."""
+    q = select(Transaction).where(Transaction.kind == "buy")
+    if since is not None:
+        q = q.where(Transaction.created_at >= since)
+    items: dict[str, dict] = {}
+    spent_by_ref: dict[tuple, Decimal] = {}
+    for t in db.execute(q).scalars():
+        if t.asset in cat.items:
+            row = items.setdefault(t.asset, {"item_id": t.asset, "name": cat.items[t.asset]["name"],
+                                             "category": cat.items[t.asset]["category"], "image": cat.items[t.asset].get("image"),
+                                             "qty": 0, "purchases": 0, "buyers": set(), "spent": Decimal(0),
+                                             "currency": (cat.items[t.asset].get("price") or {}).get("currency")})
+            row["qty"] += int(t.delta); row["purchases"] += 1; row["buyers"].add(t.player_id)
+        else:
+            key = (t.player_id, t.ref, t.created_at)
+            spent_by_ref[key] = spent_by_ref.get(key, Decimal(0)) - Decimal(t.delta)
+    for (pid, ref, _), amt in spent_by_ref.items():
+        iid = (ref or "").rsplit("x", 1)[0]
+        if iid in items:
+            items[iid]["spent"] += amt
+    out = []
+    for r in sorted(items.values(), key=lambda r: (r["category"] != "containers", -r["qty"])):
+        r["buyers"] = len(r["buyers"]); r["spent"] = format(r["spent"].normalize(), "f") if r["spent"] else "0"
+        out.append(r)
+    return {"items": out}

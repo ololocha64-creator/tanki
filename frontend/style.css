@@ -47,7 +47,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 /* ---------- верхняя панель валют ---------- */
 .topbar {
   position: sticky; top: 0; z-index: 5;
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  display: grid; grid-template-columns: repeat(var(--cur-n, 4), 1fr); gap: 6px;
   padding: calc(8px + var(--safe-t)) 8px 8px;
   background: linear-gradient(180deg, rgba(8,11,15,.96), rgba(8,11,15,.82));
   backdrop-filter: blur(8px);
@@ -569,3 +569,55 @@ b.don { color: var(--gold-1); font-weight: 800; }
 
 .cur-hero { height: 120px !important; }
 .cur-hero img { padding: 14px; }
+
+/* ---------- 5 валют в верхней панели ---------- */
+.topbar { gap: 4px; padding-left: 6px; padding-right: 6px; }
+.topbar .cur { padding: 4px 4px 4px 3px; gap: 3px; border-radius: 10px; }
+.topbar .cur .icon { width: 22px; height: 22px; flex-basis: 22px; }
+.topbar .cur .name { font-size: 7.5px; }
+.topbar .cur .val { font-size: 12px; }
+
+/* ---------- снежный шар ---------- */
+.globe { position: relative; flex: 0 0 auto; width: 70px; height: 80px;
+  filter: drop-shadow(0 8px 14px rgba(0,0,0,.6)) drop-shadow(0 0 12px rgba(150,210,255,.45)); animation: globeIdle 3s ease-in-out infinite; }
+.globe-svg { width: 100%; height: 100%; overflow: visible; }
+.globe-label { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); white-space: nowrap; font-size: 9.5px; font-weight: 900;
+  color: #fff; background: linear-gradient(180deg, #ff5fa8, #d81b7a); padding: 1px 6px; border-radius: 7px; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.globe.tap { animation: globeTap .28s cubic-bezier(.3,1.6,.5,1); }
+.globe.tap .globe-snow { animation: snowShake .6s ease-out; }
+@keyframes globeIdle { 50% { transform: translateY(-3px) rotate(-2deg); } }
+@keyframes globeTap { 0% { transform: scale(1) rotate(0); } 35% { transform: scale(.86, .9) rotate(-8deg); } 70% { transform: scale(1.08) rotate(6deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes snowShake { 0% { transform: translateY(0); } 30% { transform: translateY(-14px) translateX(4px); } 100% { transform: translateY(0); } }
+.float-plus { position: fixed; z-index: 7; pointer-events: none; font-weight: 900; font-size: 15px; color: #ff6fb3;
+  text-shadow: 0 0 8px rgba(255,80,160,.8), 0 1px 2px #000; animation: floatUp .9s ease-out forwards; }
+@keyframes floatUp { from { opacity: 1; transform: translate(-50%, 0) scale(1); } to { opacity: 0; transform: translate(-50%, -70px) scale(1.25); } }
+.flake { position: fixed; z-index: 7; pointer-events: none; color: #fff; font-size: 12px; animation: flake .8s ease-out forwards; }
+@keyframes flake { to { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(180deg); } }
+
+/* ---------- открытие ×5 ---------- */
+.multi { position: fixed; inset: 0; z-index: 46; display: flex; flex-direction: column; justify-content: center; gap: 18px;
+  background: radial-gradient(80% 60% at 50% 45%, rgba(60,45,15,.85), rgba(5,7,10,.97)); animation: fade .25s; }
+.multi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 0 8px; perspective: 600px; }
+.mslot { position: relative; height: 132px; border-radius: 10px; transform-style: preserve-3d; transition: transform .45s cubic-bezier(.3,1.4,.5,1); }
+.mslot .face { position: absolute; inset: 0; border-radius: 10px; backface-visibility: hidden; display: flex; flex-direction: column;
+  align-items: center; justify-content: flex-end; padding: 6px 3px; }
+.mslot .back { background: linear-gradient(180deg, #2b3440, #12171d); box-shadow: inset 0 0 0 1px rgba(224,169,58,.5), 0 0 14px rgba(255,210,110,.25);
+  justify-content: center; font-size: 30px; color: var(--gold-1); animation: pulse 1s infinite; }
+.mslot .front { transform: rotateY(180deg); background: linear-gradient(180deg, #232b35 0%, #151a21 70%, var(--rc) 170%);
+  border-bottom: 4px solid var(--rc); box-shadow: 0 0 18px color-mix(in srgb, var(--rc) 60%, transparent); }
+.mslot .front .icon { width: 100%; height: 64px; }
+.mslot .front .icon .star-ph svg { width: 44%; }
+.mslot .front .cn { font-size: 10px; font-weight: 800; text-align: center; line-height: 1.15; min-height: 34px; display: grid; place-items: center; }
+.mslot.open { transform: rotateY(180deg) scale(1.04); }
+.mslot.open .front { animation: popGlow .6s ease-out; }
+@keyframes popGlow { 0% { filter: brightness(2.2); } 100% { filter: brightness(1); } }
+
+.purch { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid #222a33; }
+.purch .icon { height: 40px; }
+.purch .pq { font-size: 18px; font-weight: 900; color: var(--gold-1); font-variant-numeric: tabular-nums; }
+.globe, .btn, .chip, .icon-btn { touch-action: manipulation; }
+
+.globe-card { display: flex; align-items: center; gap: 12px; padding: 8px 12px; margin-bottom: 10px;
+  background: linear-gradient(180deg, rgba(40,70,110,.6), rgba(14,18,23,.95)); }
+.globe-info { min-width: 0; }
+b.pink { color: #ff6fb3; }

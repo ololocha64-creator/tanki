@@ -26,6 +26,38 @@
   <main class="hangar">
     <div class="section-title"><span>АНГАР</span><small id="income-total"></small></div>
     <div id="milestones"></div>
+    <div class="globe-card frame">
+      <button id="globe" class="globe" aria-label="Снежный шар">
+  <svg viewBox="0 0 100 110" class="globe-svg">
+    <defs>
+      <radialGradient id="gGlass" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#ffffff" stop-opacity=".9"/><stop offset=".35" stop-color="#bfe6ff" stop-opacity=".55"/><stop offset="1" stop-color="#3d7fc4" stop-opacity=".75"/></radialGradient>
+      <linearGradient id="gBase" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset=".5" stop-color="#d9901a"/><stop offset="1" stop-color="#7a4a08"/></linearGradient>
+      <clipPath id="gClip"><circle cx="50" cy="46" r="38"/></clipPath>
+    </defs>
+    <circle cx="50" cy="46" r="38" fill="url(#gGlass)" stroke="#e8f6ff" stroke-width="2"/>
+    <g clip-path="url(#gClip)">
+      <ellipse cx="50" cy="80" rx="40" ry="12" fill="#f4fbff"/>
+      <path d="M50 30 L62 58 L38 58 Z" fill="#1f8a4c"/><path d="M50 22 L59 44 L41 44 Z" fill="#27a65c"/>
+      <rect x="47" y="58" width="6" height="8" fill="#6b3d12"/>
+      <circle cx="50" cy="21" r="3" fill="#ffd76a"/>
+      <g class="globe-snow" fill="#fff">
+        <circle cx="25" cy="30" r="1.6"/><circle cx="35" cy="18" r="1.2"/><circle cx="70" cy="26" r="1.5"/><circle cx="78" cy="44" r="1.2"/>
+        <circle cx="22" cy="52" r="1.3"/><circle cx="64" cy="14" r="1.1"/><circle cx="58" cy="36" r="1"/><circle cx="31" cy="40" r="1"/>
+      </g>
+    </g>
+    <ellipse cx="36" cy="28" rx="11" ry="6" fill="#fff" opacity=".55" transform="rotate(-30 36 28)"/>
+    <path d="M16 84 Q50 96 84 84 L90 104 Q50 112 10 104 Z" fill="url(#gBase)" stroke="#5a3606" stroke-width="1.5"/>
+    <rect x="34" y="94" width="32" height="6" rx="3" fill="#7a1f1f"/>
+  </svg>
+  
+</button>
+      <div class="globe-info">
+        <div class="ms-t">Снежный шар</div>
+        <div class="ms-s">Тапай по шару: <b class="pink">+0,1 ❤ ФАНАТ</b> за нажатие</div>
+        <div class="ms-s" id="globe-total"></div>
+      </div>
+    </div>
+
     <div id="tanks" class="tank-list"></div>
   </main>
 
@@ -62,6 +94,7 @@
     <input id="admin-q" class="inp" type="search" placeholder="Поиск: ник, @username, ID" autocomplete="off">
     <button id="admin-me" class="btn">Я</button>
   </div>
+  <div style="padding:0 10px 8px"><button class="btn block" id="admin-purch">📊 ПОКУПКИ ЗА ЛАЙНЫ</button></div>
   <div id="admin-donations" class="admin-streams"></div>
   <div id="admin-orders" class="admin-streams"></div>
   <div id="admin-claims" class="admin-streams"></div>
@@ -76,7 +109,7 @@
 <div id="top" class="screen hidden">
   <div class="screen-head">
     <button class="back" data-close="top">‹</button>
-    <h2>ТОП ЛАЙН</h2>
+    <h2 id="top-title">ТОП</h2>
     <span></span>
   </div>
   <div id="top-sub" class="admin-total" style="padding-top:10px"></div>
@@ -126,6 +159,13 @@
   <div class="rv-flash"></div>
   <div id="rv-text" class="rv-text"></div>
   <button id="rv-tap" class="btn rv-btn">ОТКРЫТЬ</button>
+</div>
+
+<!-- Открытие ×5 -->
+<div id="multi" class="multi hidden">
+  <div class="case-title" id="multi-title"></div>
+  <div class="multi-row" id="multi-row"></div>
+  <div class="case-result" id="multi-result"></div>
 </div>
 
 <!-- Окно ника -->

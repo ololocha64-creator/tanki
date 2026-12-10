@@ -157,6 +157,32 @@ def upgrade(player_tank_id: int, ident: Identity = Depends(current_identity)):
     return run(ident.id, act, ident=ident)
 
 
+class ManyIn(BaseModel):
+    count: int = 0          # 0 — «все» (для сертификатов)
+
+
+@app.post("/api/items/{item_id}/use_many")
+def use_many(item_id: str, body: ManyIn, ident: Identity = Depends(current_identity)):
+    return run(ident.id, lambda db, now: eco.use_many(db, ident.id, item_id, body.count, now), ident=ident)
+
+
+class TapsIn(BaseModel):
+    taps: int
+
+
+@app.post("/api/clicker")
+def clicker(body: TapsIn, ident: Identity = Depends(current_identity)):
+    return run(ident.id, lambda db, now: eco.clicker_taps(db, ident.id, body.taps, now), ident=ident)
+
+
+@app.get("/api/admin/purchases")
+def admin_purchases(days: int = 0, admin: str = Depends(require_admin)):
+    from datetime import timedelta
+    since = eco.utcnow() - timedelta(days=days) if days > 0 else None
+    with SessionLocal() as db:
+        return {"days": days, **eco.purchase_stats(db, since)}
+
+
 @app.post("/api/items/{item_id}/use")
 def use(item_id: str, ident: Identity = Depends(current_identity)):
     return run(ident.id, lambda db, now: eco.use_item(db, ident.id, item_id, now), ident=ident)
@@ -200,7 +226,8 @@ def set_my_nickname(body: NicknameIn, ident: Identity = Depends(current_identity
 
 
 @app.get("/api/leaderboard")
-def leaderboard(currency: str = "line", ident: Identity = Depends(current_identity)):
+def leaderboard(currency: str = "", ident: Identity = Depends(current_identity)):
+    currency = currency or CATALOG.raw.get("leaderboard_currency", "line")
     if currency not in CATALOG.currencies:
         raise HTTPException(404, "Неизвестная валюта")
     with SessionLocal() as db:

@@ -60,6 +60,7 @@
 
   // ---------- верхняя панель ----------
   function renderCurrencies() {
+    $("#currencies").style.setProperty("--cur-n", catalog.currencies.length);
     $("#currencies").innerHTML = catalog.currencies.map((c) => `
       <div class="cur frame" data-cur="${c.id}" title="${esc(c.hint || "")}">
         ${icon(c.image)}
@@ -219,7 +220,8 @@
         <div class="subtitle">${it.use.label === "АКТИВИРОВАТЬ" ? "АКТИВАЦИЯ" : "СОБРАТЬ"}</div>
         <div class="kv"><span>${esc(res.name)}</span><b>${Math.min(q, need)} / ${need}</b></div>
         <div class="progress"><i style="width:${pct}%"></i></div>
-        <button class="btn block" data-use="${id}" ${ok ? "" : "disabled"}>${esc(it.use.label || "СОБРАТЬ")} ${esc(res.name.toUpperCase())}</button>`;
+        <button class="btn block" data-use="${id}" ${ok ? "" : "disabled"}>${esc(it.use.label || "СОБРАТЬ")} ${esc(res.name.toUpperCase())}</button>
+        ${Math.floor(q / need) >= 2 ? `<div style="height:8px"></div><button class="btn block" data-useall="${id}">ИСПОЛЬЗОВАТЬ ВСЕ · ×${Math.floor(q / need)}</button>` : ""}`;
     } else if (it.use && it.use.type === "claim") {
       actions += `
         <div class="subtitle">ПОЛУЧЕНИЕ</div>
@@ -232,7 +234,10 @@
     } else if (it.use && it.use.type === "open") {
       actions += `
         <div style="height:12px"></div>
-        <button class="btn block" data-open="${id}" ${q > 0 ? "" : "disabled"}>ОТКРЫТЬ${q > 1 ? ` (${q})` : ""}</button>
+        <div class="${it.use.drops.some((d) => d.tank) ? "" : "two"}">
+          <button class="btn" data-open="${id}" ${q > 0 ? "" : "disabled"}>ОТКРЫТЬ${q > 1 ? ` (${q})` : ""}</button>
+          ${it.use.drops.some((d) => d.tank) ? "" : `<button class="btn" data-open5="${id}" ${q >= 5 ? "" : "disabled"}>ОТКРЫТЬ ×5</button>`}
+        </div>
         <div class="subtitle">СОДЕРЖИМОЕ</div>
         <div class="drops">${it.use.drops.map((d) => { const x = dropInfo(d); return `
           <div class="drop" style="--rc:${rarity(d.rarity)}">${icon(x.image)}<div class="dn">${esc(x.label)}</div><span class="dc">${fmtChance(d.chance)}</span></div>`; }).join("")}</div>`;
@@ -538,9 +543,10 @@
 
 
   // ---------- лидерборд ----------
+  let topCurrency = null;
   function lrow(r) {
     const medal = { 1: "🥇", 2: "🥈", 3: "🥉" }[r.rank];
-    const line = catalog.currencies.find((c) => c.id === "line");
+    const line = catalog.currencies.find((c) => c.id === (topCurrency || "line"));
     return `<div class="lrow frame ${r.me ? "me" : ""} ${r.rank <= 3 ? "p" + r.rank : ""}">
       <span class="r ${medal ? "medal" : ""}">${medal || r.rank}</span>
       <span class="n ${r.has_nickname ? "" : "none"}">${esc(r.nickname)}${r.me ? " · вы" : ""}</span>
@@ -551,8 +557,10 @@
     $("#top").classList.remove("hidden");
     $("#top-list").innerHTML = `<div class="empty-msg">Загрузка…</div>`;
     try {
-      const d = await api("/leaderboard?currency=line");
-      $("#top-sub").textContent = `Игроков в рейтинге: ${d.total} · с учётом накопленного дохода`;
+      const d = await api("/leaderboard");
+      topCurrency = d.currency;
+      $("#top-title").textContent = `ТОП ${curName(d.currency)}`;
+      $("#top-sub").textContent = `Игроков в рейтинге: ${d.total}`;
       $("#top-list").innerHTML = d.top.length ? d.top.map(lrow).join("") : `<div class="empty-msg">Пока пусто</div>`;
       const inTop = d.top.some((r) => r.me);
       $("#top-me").classList.toggle("hidden", !d.me || inTop);
@@ -1146,6 +1154,136 @@
     } catch (e) { toast(e.message, true); }
   }
 
+
+  // ---------- «использовать все» ----------
+  async function useAll(id) {
+    const it = catalog.items.find((i) => i.id === id);
+    const times = Math.floor((state.inventory[id] || 0) / it.use.cost);
+    const res = catalog.items.find((i) => i.id === it.use.result);
+    if (!(await ask(`Использовать ${times * it.use.cost} × ${it.name} и получить ${times} × ${res.name}?`))) return;
+    try {
+      state = await api(`/items/${id}/use_many`, { method: "POST", body: JSON.stringify({ count: 0 }) });
+      syncedAt = Date.now(); renderAll();
+      toast(`Получено: ${state.result.qty} × ${state.result.name}`);
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      openItem(state.result.crafted);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // ---------- открыть ×5: награды в линию с интервалом 0,5 с ----------
+  async function openFive(id) {
+    const it = catalog.items.find((i) => i.id === id);
+    let res;
+    try { res = await api(`/items/${id}/use_many`, { method: "POST", body: JSON.stringify({ count: 5 }) }); }
+    catch (e) { return toast(e.message, true); }
+    closeSheet();
+    const results = res.result.results;
+    $("#multi-title").textContent = `${it.name.toUpperCase()} ×5`;
+    $("#multi-result").innerHTML = "";
+    $("#multi-row").innerHTML = results.map((r) => {
+      const d = it.use.drops[r.drop_index];
+      const x = dropInfo(d, r.reward.amount);
+      return `<div class="mslot" style="--rc:${rarity(d.rarity)}">
+        <div class="face back">?</div>
+        <div class="face front">${icon(x.image)}<div class="cn">${esc(x.label)}</div></div></div>`;
+    }).join("");
+    $("#multi").classList.remove("hidden");
+    const slots = [...document.querySelectorAll(".mslot")];
+    for (let i = 0; i < slots.length; i++) {
+      await new Promise((r) => setTimeout(r, i === 0 ? 400 : 500));
+      slots[i].classList.add("open");
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred(["common", "blue"].includes(it.use.drops[results[i].drop_index].rarity) ? "light" : "heavy");
+    }
+    await new Promise((r) => setTimeout(r, 450));
+    state = res; syncedAt = Date.now(); renderAll();
+    const sum = {};
+    results.forEach((r) => { const k = r.reward.kind + ":" + r.reward.id; sum[k] = sum[k] || { ...r.reward, amount: 0 }; sum[k].amount += Number(r.reward.amount); });
+    const left = res.result.left;
+    $("#multi-result").innerHTML = `
+      <div class="sub">Итого: ${Object.values(sum).map((x) => `${fmt(x.amount)} ${esc(x.name)}`).join(" · ")}</div>
+      ${(res.result.bonus || []).map((b) => `<div class="bonus">🎅 Шкала заполнена: +${b.qty} ${esc(b.name)}!</div>`).join("")}
+      <div class="two">
+        <button class="btn" id="multi-close">ЗАБРАТЬ</button>
+        <button class="btn" id="multi-again" ${left >= 5 ? "" : "disabled"}>ЕЩЁ ×5</button>
+      </div>
+      <div class="sub" style="margin-top:8px">Осталось контейнеров: ${left}</div>`;
+    Object.values(sum).forEach((x) => x.kind === "currency" && bumpCurrency(x.id));
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+    $("#multi-close").onclick = () => { $("#multi").classList.add("hidden"); openItem(id); };
+    $("#multi-again").onclick = () => openFive(id);
+  }
+
+  // ---------- снежный шар ----------
+  let globePending = 0, globeTimer = null, globeBusy = false;
+  function globeTap(ev) {
+    const cfg = catalog.clicker; if (!cfg) return;
+    const g = $("#globe");
+    g.classList.remove("tap"); void g.offsetWidth; g.classList.add("tap");
+    const r = g.getBoundingClientRect();
+    const x = (ev.touches && ev.touches[0] ? ev.touches[0].clientX : ev.clientX) || r.left + r.width / 2;
+    const y = (ev.touches && ev.touches[0] ? ev.touches[0].clientY : ev.clientY) || r.top;
+    const plus = document.createElement("div");
+    plus.className = "float-plus"; plus.textContent = `+${String(cfg.per_tap).replace(".", ",")} ❤`;
+    plus.style.left = x + "px"; plus.style.top = (y - 20) + "px";
+    document.body.appendChild(plus); setTimeout(() => plus.remove(), 900);
+    for (let i = 0; i < 4; i++) {
+      const f = document.createElement("div");
+      f.className = "flake"; f.textContent = "❄";
+      f.style.left = (r.left + r.width / 2) + "px"; f.style.top = (r.top + r.height / 2.4) + "px";
+      f.style.setProperty("--dx", `${(Math.random() - 0.5) * 90}px`); f.style.setProperty("--dy", `${-20 - Math.random() * 60}px`);
+      document.body.appendChild(f); setTimeout(() => f.remove(), 800);
+    }
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("light");
+    globePending++;
+    // мгновенно показываем прирост (сервер потом подтвердит)
+    state.balances[cfg.currency] = String(Number(state.balances[cfg.currency] || 0) + Number(cfg.per_tap));
+    tickCurrencies();
+    clearTimeout(globeTimer);
+    globeTimer = setTimeout(flushGlobe, globePending >= 30 ? 0 : 900);
+  }
+  async function flushGlobe() {
+    if (globeBusy || !globePending) return;
+    globeBusy = true;
+    const taps = globePending; globePending = 0;
+    try {
+      const r = await api("/clicker", { method: "POST", body: JSON.stringify({ taps }) });
+      const extra = globePending * Number(catalog.clicker.per_tap);   // нажатия, сделанные пока шёл запрос
+      state = r; syncedAt = Date.now();
+      state.balances[catalog.clicker.currency] = String(Number(state.balances[catalog.clicker.currency]) + extra);
+      renderAll();
+      if (r.result.accepted < r.result.sent) toast("Слишком быстро! Часть нажатий не засчитана", true);
+      $("#globe-total").textContent = `Всего нажатий: ${fmt(r.result.total_taps)}`;
+    } catch (e) { toast(e.message, true); }
+    globeBusy = false;
+    if (globePending) globeTimer = setTimeout(flushGlobe, 300);
+  }
+
+  // ---------- админ: покупки за Лайны ----------
+  let purchDays = 0;
+  async function openPurchases() {
+    try {
+      const d = await api(`/admin/purchases?days=${purchDays}`);
+      const cats = { containers: "КОНТЕЙНЕРЫ", certificates: "СЕРТИФИКАТЫ" };
+      const groups = {};
+      d.items.forEach((r) => (groups[r.category] = groups[r.category] || []).push(r));
+      const totalSpent = d.items.reduce((a, r) => a + Number(r.spent), 0);
+      openSheet(`
+        <h3>📊 ПОКУПКИ ЗА ЛАЙНЫ</h3>
+        <div class="chips" style="margin:8px 0">${[[1, "сегодня"], [7, "7 дней"], [30, "30 дней"], [0, "всё время"]].map(([k, n]) =>
+          `<button class="chip ${purchDays === k ? "on" : ""}" data-pdays="${k}">${n}</button>`).join("")}</div>
+        <div class="don-sum">
+          <div class="frame"><b>${fmt(d.items.filter((r) => r.category === "containers").reduce((a, r) => a + r.qty, 0))}</b><span>контейнеров</span></div>
+          <div class="frame"><b>${fmt(d.items.filter((r) => r.category !== "containers").reduce((a, r) => a + r.qty, 0))}</b><span>сертификатов</span></div>
+          <div class="frame"><b>${fmt(totalSpent)}</b><span>Лайнов потрачено</span></div>
+        </div>
+        ${Object.keys(groups).length ? Object.entries(groups).map(([cat, rows]) => `
+          <div class="subtitle">${cats[cat] || cat.toUpperCase()}</div>
+          ${rows.map((r) => `<div class="purch">${icon(r.image)}<div><b>${esc(r.name)}</b>
+            <div class="btn-note">${r.purchases} покупок · ${r.buyers} игроков · ${fmt(r.spent)} ${esc(curName(r.currency || "line"))}</div></div>
+            <span class="pq">×${fmt(r.qty)}</span></div>`).join("")}`).join("") : `<div class="btn-note">За этот период покупок нет</div>`}`);
+    } catch (e) { toast(e.message, true); }
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -1177,6 +1315,13 @@
     const xg = e.target.closest("#ex-go");
     if (xg) return doExchange(xg.dataset.exfrom, xg.dataset.exto);
     if (e.target.closest("#buy-line")) return buyLine();
+    const ua = e.target.closest("[data-useall]");
+    if (ua) return useAll(ua.dataset.useall);
+    const o5 = e.target.closest("[data-open5]");
+    if (o5) return openFive(o5.dataset.open5);
+    const pd = e.target.closest("[data-pdays]");
+    if (pd) { purchDays = Number(pd.dataset.pdays); return openPurchases(); }
+    if (e.target.closest("#admin-purch")) return openPurchases();
     const wg = e.target.closest("#wd-go");
     if (wg) return doWithdraw(wg.dataset.wdcur);
     const eo = e.target.closest("[data-exopen]");
@@ -1242,6 +1387,8 @@
   $("#btn-top").addEventListener("click", openTop);
   $("#btn-streams").addEventListener("click", openStreams);
   $("#btn-pass").addEventListener("click", openPass);
+  $("#globe").addEventListener("click", globeTap);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flushGlobe(); });
   $("#btn-exchange").addEventListener("click", () => openExchange("pride"));
   $("#btn-support").addEventListener("click", openSupport);
   $("#case-skip").addEventListener("click", () => caseFinish && caseFinish());

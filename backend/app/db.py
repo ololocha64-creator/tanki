@@ -223,6 +223,15 @@ class PlayerCounter(Base):
     total: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class ClickerState(Base):
+    """Снежный шар: «копилка» допустимых нажатий (token bucket) и общее число нажатий."""
+    __tablename__ = "clicker_state"
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), primary_key=True)
+    last_at: Mapped[datetime] = mapped_column(DateTime)
+    allowance = mapped_column(Numeric(12, 3), default=0)
+    total: Mapped[int] = mapped_column(Integer, default=0)
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _add_missing_columns()

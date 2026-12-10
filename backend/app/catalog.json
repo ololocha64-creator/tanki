@@ -34,6 +34,13 @@
       "withdraw": {
         "min": 1250
       }
+    },
+    {
+      "id": "fan",
+      "name": "ФАНАТ",
+      "image": "assets/cur_fan.webp",
+      "hint": "Розовое сердечко",
+      "info": "Монеты «Фанат» можно получить, нажимая на снежный шар в ангаре, и из контейнера «ФАНАТА»."
     }
   ],
   "item_categories": [
@@ -141,7 +148,7 @@
       "description": "Соберите 5 сертификатов, чтобы получить контейнер «Прайд».",
       "price": {
         "currency": "line",
-        "amount": "10"
+        "amount": "8"
       },
       "use": {
         "type": "craft",
@@ -202,6 +209,44 @@
         "result": "container_rain",
         "result_qty": 1,
         "label": "АКТИВИРОВАТЬ"
+      }
+    },
+    {
+      "id": "container_fan",
+      "category": "containers",
+      "name": "Контейнер «ФАНАТА»",
+      "image": "assets/container_fan.webp",
+      "description": "Контейнер для настоящих фанатов.",
+      "use": {
+        "type": "open",
+        "drops": [
+          {
+            "currency": "pride",
+            "amount": "2000",
+            "chance": 4
+          },
+          {
+            "currency": "pride",
+            "amount": "100",
+            "chance": 6
+          },
+          {
+            "currency": "pride",
+            "amount": "500",
+            "chance": 15
+          },
+          {
+            "currency": "pride",
+            "amount": "250",
+            "chance": 30
+          },
+          {
+            "currency": "fan",
+            "min": 1,
+            "max": 10,
+            "chance": 45
+          }
+        ]
       }
     },
     {
@@ -956,5 +1001,13 @@
       }
     }
   ],
-  "_milestones_comment": "milestones: за каждые `every` открытых контейнеров `counts_opened` игрок автоматически получает reward. Прогресс показывается шкалой в ангаре."
+  "_milestones_comment": "milestones: за каждые `every` открытых контейнеров `counts_opened` игрок автоматически получает reward. Прогресс показывается шкалой в ангаре.",
+  "clicker": {
+    "currency": "fan",
+    "per_tap": "0.1",
+    "max_taps_per_sec": 8,
+    "burst_seconds": 5
+  },
+  "_clicker_comment": "clicker: снежный шар в ангаре. За нажатие per_tap монет. Сервер принимает не больше max_taps_per_sec нажатий в секунду (защита от автокликеров).",
+  "leaderboard_currency": "fan"
 }

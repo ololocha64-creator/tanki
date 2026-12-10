@@ -38,8 +38,8 @@ def tank4(db):
     return db.execute(select(PlayerTank).where(PlayerTank.tank_id == "tank_4")).scalar_one()
 
 
-def test_four_currencies_start_at_zero(db):
-    for c in ["line", "pride", "premium", "gold"]:
+def test_currencies_start_at_zero(db):
+    for c in ["line", "pride", "premium", "gold", "fan"]:
         assert bal(db, c) == 0
 
 
@@ -195,14 +195,15 @@ def test_open_container(db):
 
 
 def test_buy_pride_certificates_and_craft_container(db):
-    eco.change_balance(db, PID, "line", Decimal(55), "grant", "test", T0)
-    eco.buy_item(db, PID, "cert_pride", 4, T0)                 # 4 × 10 = 40
-    assert bal(db) == Decimal(15)
+    assert CATALOG.items["cert_pride"]["price"]["amount"] == "8"
+    eco.change_balance(db, PID, "line", Decimal(45), "grant", "test", T0)
+    eco.buy_item(db, PID, "cert_pride", 4, T0)                 # 4 × 8 = 32
+    assert bal(db) == Decimal(13)
     with pytest.raises(eco.EconomyError) as e:
         eco.use_item(db, PID, "cert_pride", T0)                # нужно 5, есть 4
     assert e.value.code == "not_enough_items"
     with pytest.raises(eco.EconomyError) as e:
-        eco.buy_item(db, PID, "cert_pride", 2, T0)             # 20 > 15
+        eco.buy_item(db, PID, "cert_pride", 2, T0)             # 16 > 13
     assert e.value.code == "insufficient_funds"
     eco.buy_item(db, PID, "cert_pride", 1, T0)
     assert bal(db) == Decimal(5)
@@ -239,7 +240,7 @@ def test_api_smoke(tmp_path, monkeypatch):
         assert c.get("/api/state").status_code == 401
         h = {"X-Player-Id": "u1"}
         st = c.get("/api/state", headers=h).json()
-        assert set(st["balances"]) == {"line", "pride", "premium", "gold"}
+        assert set(st["balances"]) == {"line", "pride", "premium", "gold", "fan"}
         assert len(st["tanks"]) == 4
         t4 = next(t for t in st["tanks"] if t["tank_id"] == "tank_4")
         r = c.post(f"/api/tanks/{t4['id']}/upgrade", headers=h)
@@ -285,7 +286,8 @@ def test_api_smoke(tmp_path, monkeypatch):
         # --- лидерборд ---
         from app import leaderboard as lb
         lb._cache.clear()
-        top = c.get("/api/leaderboard", headers=h).json()
+        assert c.get("/api/leaderboard", headers=h).json()["currency"] == "fan"
+        top = c.get("/api/leaderboard", headers=h, params={"currency": "line"}).json()
         assert top["top"][0]["nickname"] == "Новый" and top["top"][0]["me"] is True   # у u1 больше всех Лайнов
         assert "id" not in top["top"][0]                                              # id игроков не раскрываются
         assert top["me"]["rank"] == 1 and top["total"] >= 2
@@ -647,3 +649,51 @@ def test_withdraw_currency(monkeypatch):
         assert lst["claims"][0]["amount"] == "10080" and lst["claims"][0]["player_note"] == "Blitz_nick"
         c.post(f"/api/admin/claims/{cid}/reject", headers=boss, json={})
         assert c.get("/api/state", headers=h).json()["balances"]["premium"] == "12000"   # вернули
+
+
+def test_fan_container_and_coin():
+    assert any(c["id"] == "fan" and c["name"] == "ФАНАТ" for c in CATALOG.raw["currencies"])
+    d = CATALOG.items["container_fan"]["use"]["drops"]
+    got = [(x["currency"], x.get("amount") or (x["min"], x["max"]), x["chance"]) for x in d]
+    assert got == [("pride", "2000", 4), ("pride", "100", 6), ("pride", "500", 15), ("pride", "250", 30), ("fan", (1, 10), 45)]
+
+
+def test_clicker_rate_limit(db):
+    r = eco.clicker_taps(db, PID, 10, T0)                       # копилка на старте: 8×5 = 40
+    assert r["accepted"] == 10 and bal(db, "fan") == Decimal("1.0")
+    r = eco.clicker_taps(db, PID, 100, T0)                      # осталось 30
+    assert r["accepted"] == 30 and bal(db, "fan") == Decimal("4.0")
+    r = eco.clicker_taps(db, PID, 100, T0 + timedelta(seconds=1))   # за секунду +8
+    assert r["accepted"] == 8
+    r = eco.clicker_taps(db, PID, 3, T0 + timedelta(seconds=60))    # копилка не больше 40
+    assert r["accepted"] == 3 and r["total_taps"] == 51
+
+
+def test_use_many(db):
+    eco.change_item(db, PID, "cert_jikis", 17, "grant", "test", T0)
+    r = eco.use_many(db, PID, "cert_jikis", 0, T0)               # «использовать все»: 17 // 5 = 3
+    assert r["times"] == 3 and eco._item_qty(db, PID, "container_jikis") == 3 and eco._item_qty(db, PID, "cert_jikis") == 2
+    with pytest.raises(eco.EconomyError):
+        eco.use_many(db, PID, "container_jikis", 5, T0)          # всего 3
+    eco.change_item(db, PID, "container_kroha", 6, "grant", "test", T0)
+    r = eco.use_many(db, PID, "container_kroha", 5, T0)
+    assert len(r["results"]) == 5 and r["left"] == 1
+    eco.change_item(db, PID, "container_pride", 12, "grant", "test", T0)
+    eco.use_many(db, PID, "container_pride", 10, T0)
+    eco.use_many(db, PID, "container_pride", 2, T0)
+    assert eco._item_qty(db, PID, "container_santa") == 1        # шкала считает и массовые открытия
+    eco.change_item(db, PID, "container_rain", 5, "grant", "test", T0)
+    with pytest.raises(eco.EconomyError):
+        eco.use_many(db, PID, "container_rain", 5, T0)           # с танком — только по одному
+
+
+def test_purchase_stats(db):
+    eco.change_balance(db, PID, "line", Decimal(100), "grant", "test", T0)
+    eco.buy_item(db, PID, "container_kroha", 3, T0)
+    eco.buy_item(db, PID, "container_kroha", 2, T0)
+    eco.buy_item(db, PID, "cert_pride", 1, T0)
+    st = eco.purchase_stats(db, None)["items"]
+    k = next(r for r in st if r["item_id"] == "container_kroha")
+    assert (k["qty"], k["purchases"], k["buyers"], k["spent"], k["currency"]) == (5, 2, 1, "15", "line")
+    assert st[0]["category"] == "containers"
+    assert next(r for r in st if r["item_id"] == "cert_pride")["spent"] == "8"
