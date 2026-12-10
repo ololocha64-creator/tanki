@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from . import bot
 from . import economy as eco
@@ -127,13 +127,19 @@ class ResolveIn(BaseModel):
 async def _resolve(claim_id: int, done: bool, note: str | None, admin: str) -> dict:
     now = eco.utcnow()
     with SessionLocal() as db, db.begin():
+        # атомарно: обработать заявку может только один админ (второе одновременное нажатие не пройдёт)
+        moved = db.execute(
+            update(PrizeClaim)
+            .where(PrizeClaim.id == claim_id, PrizeClaim.status == "pending")
+            .values(status="done" if done else "rejected", admin_note=(note or "").strip() or None,
+                    resolved_at=now, resolved_by=admin)
+        ).rowcount
         c = db.get(PrizeClaim, claim_id)
         if c is None:
             raise HTTPException(404, "Заявка не найдена")
-        if c.status != "pending":
-            raise HTTPException(409, "Заявка уже обработана")
-        c.status = "done" if done else "rejected"
-        c.admin_note, c.resolved_at, c.resolved_by = (note or "").strip() or None, now, admin
+        if moved != 1:
+            from .shop import admin_name
+            raise HTTPException(409, f"Заявка #{claim_id} уже обработана ({admin_name(c.resolved_by or '', db)})")
         if not done:   # отклонили — возвращаем сертификат или выведенную валюту
             if c.amount is not None:
                 eco.change_balance(db, c.player_id, c.item_id, Decimal(c.amount), "claim_refund", f"claim:{c.id}", now)

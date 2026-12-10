@@ -5,7 +5,7 @@ import os
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from . import bot
 from . import economy as eco
@@ -156,25 +156,53 @@ async def _player_action(chat_id: int, oid: int, paid: bool) -> str:
     return "Отмечено как оплачено"
 
 
+def admin_name(admin: str, db=None) -> str:
+    """Как показать админа другим админам: ник в игре или id."""
+    if not admin or admin in ("token", "player"):
+        return {"token": "через API", "player": "игрок"}.get(admin, "—")
+    pid = admin.split("admin:")[-1]
+    if db is None:
+        with SessionLocal() as s2:
+            p = s2.get(Player, pid)
+    else:
+        p = db.get(Player, pid)
+    return (p.nickname or (f"@{p.tg_username}" if p.tg_username else pid)) if p else pid
+
+
 async def resolve(oid: int, credit: bool, admin: str) -> dict:
     now = eco.utcnow()
+    new_status = "done" if credit else "rejected"
     with SessionLocal() as db, db.begin():
+        # Атомарный переход: из «ждёт/оплачено» в итоговый статус может перевести только один запрос.
+        # UPDATE блокирует строку; второй одновременный запрос дождётся и уже не пройдёт по условию WHERE.
+        moved = db.execute(
+            update(LineOrder)
+            .where(LineOrder.id == oid, LineOrder.status.in_(["created", "paid"]))
+            .values(status=new_status, resolved_at=now, resolved_by=admin)
+        ).rowcount
         o = db.get(LineOrder, oid)
         if o is None:
             raise HTTPException(404, "Заказ не найден")
-        if o.status not in ("created", "paid"):
-            raise HTTPException(409, f"Заказ уже {STATUS[o.status]}")
+        if moved != 1:
+            who = admin_name(o.resolved_by, db) if o.resolved_by else "—"
+            raise HTTPException(409, f"Заказ №{oid} уже {STATUS[o.status]} ({who})")
         eco.get_or_create_player(db, o.player_id, now)
         if credit:
             eco.change_balance(db, o.player_id, cfg()["currency"], Decimal(o.amount), "purchase", f"order:{oid}", now)
-        o.status, o.resolved_at, o.resolved_by = ("done" if credit else "rejected"), now, admin
         out = order_dict(o)
+        who_did = admin_name(admin, db)
     chat = int(out["player_id"][3:]) if out["player_id"].startswith("tg:") else None
     if chat and bot.BOT_TOKEN:
         msg = (f"✅ Зачислено {out['amount']} {cur_name()} по заказу №{oid}. Спасибо за покупку!" if credit
                else f"✖ Заказ №{oid} отклонён. Если это ошибка — напишите в поддержку.")
         kb = {"inline_keyboard": [[{"text": "🎮 Играть", "web_app": {"url": bot.PUBLIC_URL}}]]} if (credit and bot.PUBLIC_URL) else None
         await bot.tg("sendMessage", {"chat_id": chat, "text": msg, **({"reply_markup": kb} if kb else {})})
+    # сообщаем всем админам, кто обработал заказ — чтобы второй не делал то же самое
+    if bot.BOT_TOKEN:
+        note = (f"{'✅ Зачислен' if credit else '✖ Отклонён'} заказ №{oid}: {out['uah']} грн → {out['amount']} {cur_name()}"
+                f"\nОбработал: {who_did}")
+        for a in admin_chats():
+            await bot.tg("sendMessage", {"chat_id": a, "text": note})
     return out
 
 
