@@ -1362,7 +1362,7 @@
     const segs = [...document.querySelectorAll(".wseg")];
     segs.forEach((el) => el.classList.remove("on", "win"));
     $("#wheel-res").innerHTML = "";
-    const steps = n * 4 + target;              // 4 полных круга + до выигрыша
+    const steps = n * 3 + target;              // 3 полных круга + до выигрыша
     let cur = 0;
     for (let s = 0; s <= steps; s++) {
       segs.forEach((el) => el.classList.remove("on"));

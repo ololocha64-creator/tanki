@@ -701,7 +701,9 @@ def test_purchase_stats(db):
 
 def test_wheel_and_tree(db):
     w = CATALOG.wheel
-    assert w["cost"] == {"currency": "fan", "amount": "10"} and len(w["segments"]) == 9
+    assert w["cost"] == {"currency": "fan", "amount": "10"} and len(w["segments"]) == 10
+    assert all(x["chance"] == 10 for x in w["segments"])
+    assert {x["item"] for x in w["segments"]} == {i for i, it in CATALOG.items.items() if it["category"] == "yalynka"}
     assert sum(1 for i in CATALOG.items.values() if i["category"] == "yalynka") == 10
     assert len(CATALOG.tree["slots"]) == 10
     with pytest.raises(eco.EconomyError) as e:
@@ -709,19 +711,19 @@ def test_wheel_and_tree(db):
     assert e.value.code == "insufficient_funds"
     eco.change_balance(db, PID, "fan", Decimal(25), "grant", "test", T0)
     r = eco.spin_wheel(db, PID, T0, rng=lambda k: 0)
-    assert r["item"] == "orn_stahim0105" and bal(db, "fan") == 15
+    assert r["item"] == "orn_opxuge9l" and bal(db, "fan") == 15
     eco.spin_wheel(db, PID, T0, rng=lambda k: 9999)                   # последний сегмент
-    assert eco._item_qty(db, PID, "orn_9ictpe6") == 1
+    assert eco._item_qty(db, PID, "orn_stahim0105") == 1
     # повесить, заменить, снять
-    eco.tree_place(db, PID, 9, "orn_stahim0105", T0)
-    assert eco._item_qty(db, PID, "orn_stahim0105") == 0 and eco.tree_state(db, PID)[9] == "orn_stahim0105"
+    eco.tree_place(db, PID, 9, "orn_opxuge9l", T0)
+    assert eco._item_qty(db, PID, "orn_opxuge9l") == 0 and eco.tree_state(db, PID)[9] == "orn_opxuge9l"
     with pytest.raises(eco.EconomyError):
-        eco.tree_place(db, PID, 0, "orn_stahim0105", T0)              # второго такого нет
-    eco.tree_place(db, PID, 9, "orn_9ictpe6", T0)                     # замена — старый вернулся на склад
-    assert eco._item_qty(db, PID, "orn_stahim0105") == 1 and eco.tree_state(db, PID)[9] == "orn_9ictpe6"
+        eco.tree_place(db, PID, 0, "orn_opxuge9l", T0)                # второго такого нет
+    eco.tree_place(db, PID, 9, "orn_stahim0105", T0)                  # замена — старый вернулся на склад
+    assert eco._item_qty(db, PID, "orn_opxuge9l") == 1 and eco.tree_state(db, PID)[9] == "orn_stahim0105"
     eco.tree_place(db, PID, 9, None, T0)                              # снять
-    assert eco._item_qty(db, PID, "orn_9ictpe6") == 1 and eco.tree_state(db, PID)[9] is None
+    assert eco._item_qty(db, PID, "orn_stahim0105") == 1 and eco.tree_state(db, PID)[9] is None
     with pytest.raises(eco.EconomyError):
         eco.tree_place(db, PID, 0, "cert_pride", T0)                  # не игрушка
     with pytest.raises(eco.EconomyError):
-        eco.tree_place(db, PID, 10, "orn_9ictpe6", T0)                # нет такого слота
+        eco.tree_place(db, PID, 10, "orn_stahim0105", T0)             # нет такого слота

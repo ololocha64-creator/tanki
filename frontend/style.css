@@ -663,7 +663,7 @@ b.pink { color: #ff6fb3; }
 .wheel-x { position: absolute; top: calc(10px + var(--safe-t)); right: 14px; font-size: 32px; }
 .wheel-box { position: relative; width: min(92vw, 420px); aspect-ratio: 1; }
 .wheel-box img { width: 100%; height: 100%; display: block; }
-.wseg { position: absolute; width: 21%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; transition: box-shadow .08s; }
+.wseg { position: absolute; width: 17%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; transition: box-shadow .08s; }
 .wseg.on { box-shadow: 0 0 0 4px #fff7c2, 0 0 26px 8px rgba(255,230,120,.95), inset 0 0 30px rgba(255,255,255,.5); }
 .wseg.win { animation: winPulse .6s ease-in-out infinite alternate; }
 @keyframes winPulse { from { box-shadow: 0 0 0 4px #fff7c2, 0 0 20px 6px rgba(255,230,120,.9); } to { box-shadow: 0 0 0 6px #fff, 0 0 44px 16px rgba(255,240,150,1); } }

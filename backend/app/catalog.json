@@ -1104,67 +1104,74 @@
     },
     "segments": [
       {
-        "item": "orn_stahim0105",
-        "qty": 1,
-        "chance": 11.12,
-        "x": 40.3,
-        "y": 25.7
-      },
-      {
         "item": "orn_opxuge9l",
         "qty": 1,
-        "chance": 11.11,
-        "x": 60.4,
-        "y": 26.0
+        "chance": 10,
+        "x": 50.0,
+        "y": 23.9
       },
       {
         "item": "orn_jiucbiy",
         "qty": 1,
-        "chance": 11.11,
-        "x": 74.3,
-        "y": 37.2
+        "chance": 10,
+        "x": 68.2,
+        "y": 25.9
       },
       {
         "item": "orn_banan_original",
         "qty": 1,
-        "chance": 11.11,
+        "chance": 10,
         "x": 76.4,
-        "y": 53.5
+        "y": 40.7
       },
       {
         "item": "orn_killer_na_grille",
         "qty": 1,
-        "chance": 11.11,
-        "x": 69.4,
-        "y": 68.0
-      },
-      {
-        "item": "orn_mra3oid",
-        "qty": 1,
-        "chance": 11.11,
-        "x": 51.4,
-        "y": 75.7
-      },
-      {
-        "item": "orn_jeka_strilok",
-        "qty": 1,
-        "chance": 11.11,
-        "x": 32.6,
-        "y": 68.0
-      },
-      {
-        "item": "orn_jikis",
-        "qty": 1,
-        "chance": 11.11,
-        "x": 23.9,
-        "y": 52.8
+        "chance": 10,
+        "x": 76.6,
+        "y": 55.8
       },
       {
         "item": "orn_9ictpe6",
         "qty": 1,
-        "chance": 11.11,
-        "x": 26.1,
-        "y": 37.2
+        "chance": 10,
+        "x": 67.8,
+        "y": 69.8
+      },
+      {
+        "item": "orn_jikis",
+        "qty": 1,
+        "chance": 10,
+        "x": 52.4,
+        "y": 73.4
+      },
+      {
+        "item": "orn_jeka_strilok",
+        "qty": 1,
+        "chance": 10,
+        "x": 36.3,
+        "y": 69.0
+      },
+      {
+        "item": "orn_mra3oid",
+        "qty": 1,
+        "chance": 10,
+        "x": 24.3,
+        "y": 55.8
+      },
+      {
+        "item": "orn_x_kramp_vs_x",
+        "qty": 1,
+        "chance": 10,
+        "x": 24.3,
+        "y": 40.7
+      },
+      {
+        "item": "orn_stahim0105",
+        "qty": 1,
+        "chance": 10,
+        "x": 33.3,
+        "y": 25.5
       }
     ]
   },
