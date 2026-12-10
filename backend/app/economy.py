@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .catalog import CATALOG, Catalog
-from .db import Balance, ClickerState, InventoryItem, Player, PlayerCounter, PlayerTank, Transaction, UpgradeLog
+from .db import Balance, ClickerState, TreeSlot, InventoryItem, Player, PlayerCounter, PlayerTank, Transaction, UpgradeLog
 
 SECONDS_PER_DAY = Decimal(86400)
 Q = Decimal("0.00000001")
@@ -387,3 +387,42 @@ def purchase_stats(db: Session, since: datetime | None, cat: Catalog = CATALOG) 
         r["buyers"] = len(r["buyers"]); r["spent"] = format(r["spent"].normalize(), "f") if r["spent"] else "0"
         out.append(r)
     return {"items": out}
+
+
+
+def spin_wheel(db: Session, player_id: str, now: datetime, cat: Catalog = CATALOG, rng=secrets.randbelow) -> dict:
+    w = cat.wheel
+    if not w:
+        raise EconomyError("no_wheel", "Рулетка выключена", 404)
+    cost = w["cost"]
+    change_balance(db, player_id, cost["currency"], -Decimal(cost["amount"]), "wheel", f"wheel:{w['id']}", now, cat)
+    idx = roll_drop(w["segments"], rng)
+    seg = w["segments"][idx]
+    change_item(db, player_id, seg["item"], int(seg.get("qty", 1)), "wheel", f"wheel:{w['id']}#{idx}", now, cat)
+    return {"segment": idx, "item": seg["item"], "name": cat.items[seg["item"]]["name"], "qty": int(seg.get("qty", 1))}
+
+
+def tree_state(db: Session, player_id: str) -> list:
+    rows = {t.slot: t.item_id for t in db.execute(select(TreeSlot).where(TreeSlot.player_id == player_id)).scalars()}
+    n = len((CATALOG.tree or {}).get("slots", []))
+    return [rows.get(i) for i in range(n)]
+
+
+def tree_place(db: Session, player_id: str, slot: int, item_id: str | None, now: datetime, cat: Catalog = CATALOG) -> dict:
+    """Повесить игрушку (со склада на ёлку) или снять (item_id=None, обратно на склад). Замена — снять + повесить."""
+    tree = cat.tree or {}
+    if not 0 <= slot < len(tree.get("slots", [])):
+        raise EconomyError("bad_slot", "Нет такого места на ёлке", 400)
+    cur = db.execute(select(TreeSlot).where(TreeSlot.player_id == player_id, TreeSlot.slot == slot)).scalar_one_or_none()
+    if item_id is not None:
+        it = cat.items.get(item_id)
+        if it is None or it["category"] != tree.get("category"):
+            raise EconomyError("not_ornament", "Это не ёлочная игрушка", 400)
+        change_item(db, player_id, item_id, -1, "tree", f"tree:{slot}", now, cat)   # нет на складе — ошибка
+    if cur is not None:
+        change_item(db, player_id, cur.item_id, 1, "tree", f"tree:{slot}", now, cat)
+        db.delete(cur)
+        db.flush()
+    if item_id is not None:
+        db.add(TreeSlot(player_id=player_id, slot=slot, item_id=item_id))
+    return {"slot": slot, "item": item_id}

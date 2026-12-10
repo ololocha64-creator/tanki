@@ -63,6 +63,7 @@
 
   <nav class="bottombar">
     <button id="btn-pass" class="btn-storage btn-pass"><span class="plus-star">★</span>PRYDE+</button>
+    <button id="btn-tree" class="btn-storage btn-tree"><span class="plus-star">🎄</span>ЯЛИНКА</button>
     <button id="btn-storage" class="btn-storage">
       <span class="btn-storage-icon">
         <svg viewBox="0 0 24 24"><path d="M3 9l9-5 9 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M7 20v-7h10v7M7 16h10"/></svg>
@@ -125,6 +126,29 @@
     <span></span>
   </div>
   <div id="pass-body" class="pass-body"></div>
+</div>
+
+<!-- Ялинка -->
+<div id="yalynka" class="screen hidden">
+  <div class="screen-head">
+    <button class="back" data-close="yalynka">‹</button>
+    <h2>ЯЛИНКА</h2>
+    <span></span>
+  </div>
+  <div class="tree-body">
+    <div class="tree-scene" id="tree-scene"></div>
+    <div class="tree-info" id="tree-info"></div>
+  </div>
+</div>
+
+<!-- Рулетка -->
+<div id="wheel-ov" class="wheel-ov hidden">
+  <button class="back wheel-x" id="wheel-x">×</button>
+  <div class="case-title">РУЛЕТКА</div>
+  <div class="wheel-box" id="wheel-box"></div>
+  <div class="wheel-res" id="wheel-res"></div>
+  <button class="btn rv-btn" id="wheel-spin"></button>
+  <div class="btn-note" id="wheel-bal" style="text-align:center"></div>
 </div>
 
 <!-- Стримы -->

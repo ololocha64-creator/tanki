@@ -46,6 +46,8 @@ class Catalog:
         return next((t for t in self.raw.get("tanks", []) if t["id"] == tank_id), {})
     passes: dict[str, dict] = field(default_factory=dict)
     milestones: list[dict] = field(default_factory=list)
+    wheel: dict | None = None
+    tree: dict | None = None
 
 
 def rarity(chance) -> str:
@@ -129,6 +131,14 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
     cat.exchange = {(e["from"], e["to"]): e for e in raw.get("exchange", [])}
     cat.passes = {ps["id"]: ps for ps in raw.get("passes", [])}
     cat.milestones = raw.get("milestones", [])
+    cat.wheel = raw.get("wheel")
+    if cat.wheel:
+        if sum(Decimal(str(x["chance"])) for x in cat.wheel["segments"]) != 100:
+            raise ValueError("Рулетка: сумма шансов должна быть 100%")
+        for x in cat.wheel["segments"]:
+            if x["item"] not in cat.items:
+                raise ValueError(f"Рулетка: неизвестный предмет {x['item']}")
+    cat.tree = raw.get("tree")
     for m in cat.milestones:
         if m["counts_opened"] not in cat.items or m["reward"]["item"] not in cat.items or int(m["every"]) < 1:
             raise ValueError(f"Шкала {m['id']}: неверные настройки")

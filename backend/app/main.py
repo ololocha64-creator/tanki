@@ -106,6 +106,7 @@ def build_state(db, player_id: str, now) -> dict:
 
     return {"server_time": now.isoformat() + "Z", "balances": balances, "passes": passes.pass_status(db, player_id, now),
             "milestones": eco.milestones_status(db, player_id),
+            "tree": eco.tree_state(db, player_id),
             "tanks": tanks, "locked_tanks": locked, "inventory": inventory, "upgrades": upgrades}
 
 
@@ -164,6 +165,21 @@ class ManyIn(BaseModel):
 @app.post("/api/items/{item_id}/use_many")
 def use_many(item_id: str, body: ManyIn, ident: Identity = Depends(current_identity)):
     return run(ident.id, lambda db, now: eco.use_many(db, ident.id, item_id, body.count, now), ident=ident)
+
+
+@app.post("/api/wheel/spin")
+def wheel_spin(ident: Identity = Depends(current_identity)):
+    return run(ident.id, lambda db, now: eco.spin_wheel(db, ident.id, now), ident=ident)
+
+
+class TreeIn(BaseModel):
+    slot: int
+    item_id: str | None = None
+
+
+@app.post("/api/tree/place")
+def tree_place(body: TreeIn, ident: Identity = Depends(current_identity)):
+    return run(ident.id, lambda db, now: eco.tree_place(db, ident.id, body.slot, body.item_id, now), ident=ident)
 
 
 class TapsIn(BaseModel):

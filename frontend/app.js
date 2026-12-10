@@ -1284,6 +1284,102 @@
     } catch (e) { toast(e.message, true); }
   }
 
+
+  // ---------- Ялинка ----------
+  let justPlaced = null;
+  function renderTree() {
+    const t = catalog.tree, w = catalog.wheel; if (!t) return;
+    const slots = state.tree || [];
+    $("#tree-scene").innerHTML = `<img class="bg" src="${esc(t.image)}" alt="">`
+      + t.slots.map((p, i) => {
+        const it = slots[i] ? catalog.items.find((x) => x.id === slots[i]) : null;
+        return it
+          ? `<button class="tslot full ${justPlaced === i ? "just" : ""}" data-slot="${i}" style="left:${p.x}%;top:${p.y}%"><img src="${esc(it.image)}" alt=""></button>`
+          : `<button class="tslot empty" data-slot="${i}" style="left:${p.x}%;top:${p.y}%"></button>`;
+      }).join("")
+      + (w ? `<button class="tree-wheel" id="tree-wheel"><img src="${esc(w.image)}" alt=""><span>КРУТИТЬ · ${fmt(w.cost.amount)} ❤</span></button>` : "");
+    justPlaced = null;
+    const placed = slots.filter(Boolean).length;
+    const inStock = catalog.items.filter((i) => i.category === t.category).reduce((a, i) => a + (state.inventory[i.id] || 0), 0);
+    $("#tree-info").innerHTML = `
+      <div class="kv"><span>Игрушек на ёлке</span><b>${placed} / ${t.slots.length}</b></div>
+      <div class="kv"><span>Шариков на складе</span><b>${inStock}</b></div>
+      <p class="btn-note">Нажмите на светящееся место, чтобы повесить шарик. Шарики выпадают из рулетки слева от ёлки.</p>`;
+  }
+  function openTree() { $("#yalynka").classList.remove("hidden"); renderTree(); }
+
+  function openSlot(i) {
+    const t = catalog.tree;
+    const cur = (state.tree || [])[i];
+    const own = catalog.items.filter((x) => x.category === t.category && (state.inventory[x.id] || 0) > 0);
+    const curIt = cur ? catalog.items.find((x) => x.id === cur) : null;
+    openSheet(`
+      <h3>${curIt ? esc(curIt.name) : "Место для игрушки"}</h3>
+      ${curIt ? `<div class="hero icon" style="height:140px"><img src="${esc(curIt.image)}" alt=""></div>
+        <button class="btn block red" data-tplace="${i}" data-titem="">СНЯТЬ НА СКЛАД</button>` : ""}
+      <div class="subtitle">${curIt ? "ЗАМЕНИТЬ НА" : "ВЫБЕРИТЕ ШАРИК"}</div>
+      ${own.length ? `<div class="orn-grid">${own.map((x) => `<button class="orn" data-tplace="${i}" data-titem="${esc(x.id)}">
+          <img src="${esc(x.image)}" alt=""><span class="q">×${state.inventory[x.id]}</span><div class="t">${esc(x.name.replace("Шарик ", ""))}</div></button>`).join("")}</div>`
+        : `<p class="btn-note">На складе нет шариков. Крутите рулетку слева от ёлки — за ${fmt(catalog.wheel.cost.amount)} ❤ ФАНАТ.</p>
+           <button class="btn block" id="sheet-wheel">🎡 К РУЛЕТКЕ</button>`}`);
+  }
+  async function placeOrnament(slot, itemId) {
+    try {
+      state = await api("/tree/place", { method: "POST", body: JSON.stringify({ slot, item_id: itemId || null }) });
+      syncedAt = Date.now();
+      if (itemId) justPlaced = slot;
+      closeSheet(); renderAll(); renderTree();
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      toast(itemId ? "Шарик на ёлке! 🎄" : "Шарик снят на склад");
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // ---------- рулетка: огонёк бежит по шарикам и останавливается на выигрыше ----------
+  let wheelBusy = false;
+  function openWheel() {
+    const w = catalog.wheel;
+    closeSheet();
+    $("#wheel-box").innerHTML = `<img src="${esc(w.image)}" alt="">` + w.segments.map((sg, i) =>
+      `<div class="wseg" data-wi="${i}" style="left:${sg.x}%;top:${sg.y}%"></div>`).join("");
+    $("#wheel-res").innerHTML = `<div class="btn-note">Выпадает один из ${w.segments.length} именных шариков</div>`;
+    updWheelBtn();
+    $("#wheel-ov").classList.remove("hidden");
+  }
+  function updWheelBtn() {
+    const w = catalog.wheel, have = Number(state.balances[w.cost.currency] || 0), cost = Number(w.cost.amount);
+    $("#wheel-spin").textContent = `КРУТИТЬ ЗА ${fmt(cost)} ❤`;
+    $("#wheel-spin").disabled = wheelBusy || have < cost;
+    $("#wheel-bal").textContent = `На балансе: ${fmt(have, 1)} ${curName(w.cost.currency)}` + (have < cost ? ` · не хватает ${fmt(cost - have, 1)}` : "");
+  }
+  async function spinWheel() {
+    if (wheelBusy) return;
+    const w = catalog.wheel;
+    wheelBusy = true; updWheelBtn();
+    let res;
+    try { res = await api("/wheel/spin", { method: "POST" }); }
+    catch (e) { wheelBusy = false; updWheelBtn(); return toast(e.message, true); }
+    const target = res.result.segment, n = w.segments.length;
+    const segs = [...document.querySelectorAll(".wseg")];
+    segs.forEach((el) => el.classList.remove("on", "win"));
+    $("#wheel-res").innerHTML = "";
+    const steps = n * 4 + target;              // 4 полных круга + до выигрыша
+    let cur = 0;
+    for (let s = 0; s <= steps; s++) {
+      segs.forEach((el) => el.classList.remove("on"));
+      segs[cur % n].classList.add("on");
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+      const t = s / steps;
+      await new Promise((r) => setTimeout(r, 45 + Math.pow(t, 3) * 420));   // замедление к концу
+      if (s < steps) cur++;
+    }
+    segs[target].classList.add("win");
+    state = res; syncedAt = Date.now(); renderAll(); renderTree();
+    const it = catalog.items.find((x) => x.id === res.result.item);
+    $("#wheel-res").innerHTML = `<div class="n">🎉 ${esc(it.name)}!</div><div class="btn-note">Шарик уже на складе — повесьте его на ёлку</div>`;
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+    wheelBusy = false; updWheelBtn();
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -1315,6 +1411,13 @@
     const xg = e.target.closest("#ex-go");
     if (xg) return doExchange(xg.dataset.exfrom, xg.dataset.exto);
     if (e.target.closest("#buy-line")) return buyLine();
+    const ts = e.target.closest("[data-slot]");
+    if (ts) return openSlot(Number(ts.dataset.slot));
+    const tp = e.target.closest("[data-tplace]");
+    if (tp) return placeOrnament(Number(tp.dataset.tplace), tp.dataset.titem);
+    if (e.target.closest("#tree-wheel") || e.target.closest("#sheet-wheel")) return openWheel();
+    if (e.target.closest("#wheel-x")) { $("#wheel-ov").classList.add("hidden"); return renderTree(); }
+    if (e.target.closest("#wheel-spin")) return spinWheel();
     const ua = e.target.closest("[data-useall]");
     if (ua) return useAll(ua.dataset.useall);
     const o5 = e.target.closest("[data-open5]");
@@ -1387,6 +1490,7 @@
   $("#btn-top").addEventListener("click", openTop);
   $("#btn-streams").addEventListener("click", openStreams);
   $("#btn-pass").addEventListener("click", openPass);
+  $("#btn-tree").addEventListener("click", openTree);
   $("#globe").addEventListener("click", globeTap);
   document.addEventListener("visibilitychange", () => { if (document.hidden) flushGlobe(); });
   $("#btn-exchange").addEventListener("click", () => openExchange("pride"));

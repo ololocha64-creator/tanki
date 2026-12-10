@@ -232,6 +232,16 @@ class ClickerState(Base):
     total: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class TreeSlot(Base):
+    """Игрушка, повешенная на ёлку игрока (слот 0..9)."""
+    __tablename__ = "tree_slots"
+    __table_args__ = (UniqueConstraint("player_id", "slot"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id"), index=True)
+    slot: Mapped[int] = mapped_column(Integer)
+    item_id: Mapped[str] = mapped_column(String(64))
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _add_missing_columns()

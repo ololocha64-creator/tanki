@@ -53,6 +53,10 @@
       "name": "Контейнеры"
     },
     {
+      "id": "yalynka",
+      "name": "Ялинка"
+    },
+    {
       "id": "collectibles",
       "name": "Коллекционные"
     },
@@ -474,6 +478,86 @@
           }
         ]
       }
+    },
+    {
+      "id": "orn_stahim0105",
+      "category": "yalynka",
+      "name": "Шарик «stahim0105»",
+      "image": "assets/orn_stahim0105.webp",
+      "description": "Именной шарик. Повесьте его на ёлку во вкладке «Ялинка».",
+      "use": null
+    },
+    {
+      "id": "orn_opxuge9l",
+      "category": "yalynka",
+      "name": "Шарик «Opxuge9l_»",
+      "image": "assets/orn_opxuge9l.webp",
+      "description": "Именной шарик. Повесьте его на ёлку во вкладке «Ялинка».",
+      "use": null
+    },
+    {
+      "id": "orn_jiucbiy",
+      "category": "yalynka",
+      "name": "Шарик «JIUCbIY»",
+      "image": "assets/orn_jiucbiy.webp",
+      "description": "Именной шарик. Повесьте его на ёлку во вкладке «Ялинка».",
+      "use": null
+    },
+    {
+      "id": "orn_banan_original",
+      "category": "yalynka",
+      "name": "Шарик «BANAN_ORIGINAL»",
+      "image": "assets/orn_banan_original.webp",
+      "description": "Именной шарик. Повесьте его на ёлку во вкладке «Ялинка».",
+      "use": null
+    },
+    {
+      "id": "orn_killer_na_grille",
+      "category": "yalynka",
+      "name": "Шарик «KiLLer_.na._Grille»",
+      "image": "assets/orn_killer_na_grille.webp",
+      "description": "Именной шарик. Повесьте его на ёлку во вкладке «Ялинка».",
+      "use": null
+    },
+    {
+      "id": "orn_mra3oid",
+      "category": "yalynka",
+      "name": "Шарик «MRA3OID»",
+      "image": "assets/orn_mra3oid.webp",
+      "description": "Именной шарик. Повесьте его на ёлку во вкладке «Ялинка».",
+      "use": null
+    },
+    {
+      "id": "orn_x_kramp_vs_x",
+      "category": "yalynka",
+      "name": "Шарик «x_KrAmP_VS.x»",
+      "image": "assets/orn_x_kramp_vs_x.webp",
+      "description": "Именной шарик. Повесьте его на ёлку во вкладке «Ялинка».",
+      "use": null
+    },
+    {
+      "id": "orn_jeka_strilok",
+      "category": "yalynka",
+      "name": "Шарик «jeka_strilok»",
+      "image": "assets/orn_jeka_strilok.webp",
+      "description": "Именной шарик. Повесьте его на ёлку во вкладке «Ялинка».",
+      "use": null
+    },
+    {
+      "id": "orn_jikis",
+      "category": "yalynka",
+      "name": "Шарик «Jikis»",
+      "image": "assets/orn_jikis.webp",
+      "description": "Именной шарик. Повесьте его на ёлку во вкладке «Ялинка».",
+      "use": null
+    },
+    {
+      "id": "orn_9ictpe6",
+      "category": "yalynka",
+      "name": "Шарик «9ICTPE6»",
+      "image": "assets/orn_9ictpe6.webp",
+      "description": "Именной шарик. Повесьте его на ёлку во вкладке «Ялинка».",
+      "use": null
     }
   ],
   "tanks": [
@@ -1009,5 +1093,126 @@
     "burst_seconds": 5
   },
   "_clicker_comment": "clicker: снежный шар в ангаре. За нажатие per_tap монет. Сервер принимает не больше max_taps_per_sec нажатий в секунду (защита от автокликеров).",
-  "leaderboard_currency": "fan"
+  "leaderboard_currency": "fan",
+  "wheel": {
+    "id": "yalynka",
+    "name": "Рулетка",
+    "image": "assets/wheel.webp",
+    "cost": {
+      "currency": "fan",
+      "amount": "10"
+    },
+    "segments": [
+      {
+        "item": "orn_stahim0105",
+        "qty": 1,
+        "chance": 11.12,
+        "x": 40.3,
+        "y": 25.7
+      },
+      {
+        "item": "orn_opxuge9l",
+        "qty": 1,
+        "chance": 11.11,
+        "x": 60.4,
+        "y": 26.0
+      },
+      {
+        "item": "orn_jiucbiy",
+        "qty": 1,
+        "chance": 11.11,
+        "x": 74.3,
+        "y": 37.2
+      },
+      {
+        "item": "orn_banan_original",
+        "qty": 1,
+        "chance": 11.11,
+        "x": 76.4,
+        "y": 53.5
+      },
+      {
+        "item": "orn_killer_na_grille",
+        "qty": 1,
+        "chance": 11.11,
+        "x": 69.4,
+        "y": 68.0
+      },
+      {
+        "item": "orn_mra3oid",
+        "qty": 1,
+        "chance": 11.11,
+        "x": 51.4,
+        "y": 75.7
+      },
+      {
+        "item": "orn_jeka_strilok",
+        "qty": 1,
+        "chance": 11.11,
+        "x": 32.6,
+        "y": 68.0
+      },
+      {
+        "item": "orn_jikis",
+        "qty": 1,
+        "chance": 11.11,
+        "x": 23.9,
+        "y": 52.8
+      },
+      {
+        "item": "orn_9ictpe6",
+        "qty": 1,
+        "chance": 11.11,
+        "x": 26.1,
+        "y": 37.2
+      }
+    ]
+  },
+  "tree": {
+    "image": "assets/yalynka_bg.webp",
+    "category": "yalynka",
+    "slots": [
+      {
+        "x": 50.8,
+        "y": 15.5
+      },
+      {
+        "x": 44,
+        "y": 30
+      },
+      {
+        "x": 60,
+        "y": 30
+      },
+      {
+        "x": 40,
+        "y": 43
+      },
+      {
+        "x": 64,
+        "y": 43
+      },
+      {
+        "x": 35,
+        "y": 55.5
+      },
+      {
+        "x": 69,
+        "y": 55.5
+      },
+      {
+        "x": 34,
+        "y": 67
+      },
+      {
+        "x": 52,
+        "y": 70
+      },
+      {
+        "x": 72,
+        "y": 67
+      }
+    ]
+  },
+  "_wheel_comment": "wheel: рулетка во вкладке «Ялинка». cost — цена прокрута, segments — шарики на колесе (x/y — где шарик на картинке, %), chance — шанс. tree.slots — места для игрушек на ёлке (% от картинки)."
 }
