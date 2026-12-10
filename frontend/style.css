@@ -669,3 +669,8 @@ b.pink { color: #ff6fb3; }
 @keyframes winPulse { from { box-shadow: 0 0 0 4px #fff7c2, 0 0 20px 6px rgba(255,230,120,.9); } to { box-shadow: 0 0 0 6px #fff, 0 0 44px 16px rgba(255,240,150,1); } }
 .wheel-res { min-height: 54px; text-align: center; padding: 0 16px; }
 .wheel-res .n { font-size: 20px; font-weight: 900; color: #fff; text-shadow: 0 0 14px rgba(255,210,110,.9); animation: rise .4s ease; }
+
+/* цифры в панели: не обрезаем, длинные — чуть мельче */
+.topbar .cur .val { overflow: visible; text-overflow: clip; letter-spacing: -.01em; }
+.topbar .cur .val.long { font-size: 10.5px; }
+.topbar .cur .name { letter-spacing: 0; font-size: 7px; text-overflow: clip; }

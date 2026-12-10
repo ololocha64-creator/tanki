@@ -48,6 +48,17 @@
     if (!isFinite(n)) return "0";
     return n.toLocaleString("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: max });
   }
+  // Короткая запись для верхней панели: до 10 000 — полностью, дальше K / M / B
+  function compact(v) {
+    const n = Number(v) || 0, a = Math.abs(n);
+    // отбрасываем лишние знаки (не округляем вверх), чтобы не показать больше, чем есть
+    const f = (x, d) => (Math.floor(x * 10 ** d + 1e-9) / 10 ** d).toLocaleString("ru-RU", { maximumFractionDigits: d });
+    if (a < 1000) return f(n, a < 100 ? 2 : 1);
+    if (a < 10000) return f(Math.floor(n), 0);
+    if (a < 1e6) return f(n / 1e3, a < 1e5 ? 1 : 0) + "K";
+    if (a < 1e9) return f(n / 1e6, a < 1e7 ? 2 : 1) + "M";
+    return f(n / 1e9, 2) + "B";
+  }
   const curName = (id) => (catalog.currencies.find((c) => c.id === id) || { name: id }).name;
 
   // Плавный показ дохода между синхронизациями (только отображение; сервер — источник истины)
@@ -72,7 +83,13 @@
     if (!state) return;
     for (const c of catalog.currencies) {
       const el = document.querySelector(`.cur[data-cur="${c.id}"] .val`);
-      if (el) el.textContent = fmt(liveBalance(c.id), 2);
+      if (el) {
+        const v = liveBalance(c.id);
+        const txt = compact(v);
+        el.textContent = txt;
+        el.classList.toggle("long", txt.replace(/\s/g, "").length >= 6);
+        el.parentNode.parentNode.title = `${c.name}: ${fmt(v, 2)}`;
+      }
     }
   }
   function bumpCurrency(id) {
