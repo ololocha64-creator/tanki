@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from html import escape as esc
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -15,7 +16,16 @@ from .db import LineOrder, Player, SessionLocal
 
 router = APIRouter()
 PAYMENT_JAR_URL = os.getenv("PAYMENT_JAR_URL", "")   # ссылка на банку monobank: https://send.monobank.ua/jar/...
-PAYMENT_CARD = os.getenv("PAYMENT_CARD", "")         # номер карты для перевода (показывается игроку)
+PAYMENT_CARD = os.getenv("PAYMENT_CARD", "")         # номер карты monobank для перевода (показывается игроку)
+
+
+def payment_methods() -> list[dict]:
+    """Способы оплаты из переменных окружения. Пустые — не показываются.
+    Ссылка (*_URL) станет кнопкой, номер карты (*_CARD) — кнопкой «скопировать»."""
+    m = [("monobank", "🐈‍⬛", PAYMENT_JAR_URL or os.getenv("PAYMENT_MONO_URL", ""), PAYMENT_CARD),
+         ("Приват24", "🟩", os.getenv("PAYMENT_PRIVAT_URL", ""), os.getenv("PAYMENT_PRIVAT_CARD", "")),
+         ("A-Bank", "🟥", os.getenv("PAYMENT_ABANK_URL", ""), os.getenv("PAYMENT_ABANK_CARD", ""))]
+    return [{"name": n, "emoji": e, "url": u.strip(), "card": " ".join(c.split())} for n, e, u, c in m if u.strip() or c.strip()]
 STATUS = {"created": "ждёт оплаты", "paid": "💰 игрок оплатил — проверьте", "done": "✅ зачислено", "rejected": "✖ отклонено"}
 _awaiting_amount: set[int] = set()                     # чаты, где ждём ввод своей суммы
 
@@ -70,21 +80,32 @@ async def create_order(chat_id: int, user: dict, uah: int) -> None:
         db.add(o)
         db.flush()
         oid, amount = o.id, o.amount
+    methods = payment_methods()
     pay = []
-    if PAYMENT_JAR_URL:
-        pay.append(f"• Банка monobank: кнопка «Оплатить» ниже")
-    if PAYMENT_CARD:
-        pay.append(f"• Или переводом на карту: {PAYMENT_CARD}")
-    text = (f"🧾 Заказ №{oid}: {uah} грн → {amount} {cur_name()}\n\n"
-            f"1. Оплатите {uah} грн:\n" + ("\n".join(pay) or "• Реквизиты уточните в поддержке") +
-            f"\n2. В комментарии к платежу укажите: №{oid}\n"
+    for m in methods:
+        line = f"{m['emoji']} <b>{esc(m['name'])}</b>"
+        if m["card"]:
+            line += f": <code>{esc(m['card'])}</code>"
+        if m["url"]:
+            line += " (или кнопка ниже)" if m["card"] else " — кнопка ниже"
+        pay.append(line)
+    text = (f"🧾 Заказ №{oid}: {uah} грн → {esc(str(amount))} {esc(cur_name())}\n\n"
+            f"1. Оплатите <b>{uah} грн</b> любым удобным способом:\n" +
+            ("\n".join(pay) or "• Реквизиты уточните в поддержке") +
+            f"\n\n2. В комментарии к платежу укажите: <b>№{oid}</b>\n"
             f"3. Нажмите «✅ Я оплатил» и пришлите сюда скриншот оплаты.\n\n"
-            f"Администратор проверит платёж и зачислит {cur_name()} в игру.")
+            f"Администратор проверит платёж и зачислит {esc(cur_name())} в игру.")
     kb = []
-    if PAYMENT_JAR_URL:
-        kb.append([{"text": f"💳 Оплатить {uah} грн", "url": PAYMENT_JAR_URL}])
+    for m in methods:
+        row = []
+        if m["url"]:
+            row.append({"text": f"💳 {m['name']}: оплатить", "url": m["url"]})
+        if m["card"]:
+            row.append({"text": f"📋 Карта {m['name']}", "copy_text": {"text": m["card"].replace(" ", "")}})
+        kb.append(row)
     kb.append([{"text": "✅ Я оплатил", "callback_data": f"paid:{oid}"}, {"text": "✖ Отменить", "callback_data": f"cancel:{oid}"}])
-    await bot.tg("sendMessage", {"chat_id": chat_id, "text": text, "reply_markup": {"inline_keyboard": kb}})
+    await bot.tg("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
+                                 "reply_markup": {"inline_keyboard": kb}})
 
 
 async def handle_text(chat_id: int, user: dict, text: str) -> bool:
