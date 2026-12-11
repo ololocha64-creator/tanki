@@ -178,16 +178,16 @@ class PlayerPass(Base):
     purchased_at: Mapped[datetime] = mapped_column(DateTime)
     claimed: Mapped[int] = mapped_column(Integer, default=0)
     source: Mapped[str] = mapped_column(String(32))            # stars | admin:<id>
-    charge_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    charge_id: Mapped[str | None] = mapped_column(String(512), nullable=True)   # id платежа Telegram бывает длиннее 128
 
 
 class StarPayment(Base):
     """Платёж Telegram Stars. charge_id уникален — повторная доставка обновления не выдаст товар дважды."""
     __tablename__ = "star_payments"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    charge_id: Mapped[str] = mapped_column(String(128), unique=True)
+    charge_id: Mapped[str] = mapped_column(String(512), unique=True)
     player_id: Mapped[str] = mapped_column(String(64), index=True)
-    payload: Mapped[str] = mapped_column(String(128))
+    payload: Mapped[str] = mapped_column(String(256))
     amount: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
@@ -307,9 +307,16 @@ def _add_missing_columns() -> None:
         for table in Base.metadata.sorted_tables:
             if not insp.has_table(table.name):
                 continue
-            existing = {c["name"] for c in insp.get_columns(table.name)}
+            cols = {c["name"]: c for c in insp.get_columns(table.name)}
+            existing = set(cols)
             for col in table.columns:
                 if col.name in existing:
+                    # расширение строковых колонок (Postgres хранит длину строго)
+                    want = getattr(col.type, "length", None)
+                    have = getattr(cols[col.name]["type"], "length", None)
+                    if engine.dialect.name == "postgresql" and want and have and have < want:
+                        conn.execute(text(f'ALTER TABLE {table.name} ALTER COLUMN {col.name} TYPE VARCHAR({want})'))
+                        print(f"migration: {table.name}.{col.name} varchar({have}) -> varchar({want})", flush=True)
                     continue
                 ddl = col.type.compile(dialect=engine.dialect)
                 conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}'))
