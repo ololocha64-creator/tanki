@@ -26,6 +26,7 @@ from . import donations
 from .donations import router as donations_router
 from . import announcements
 from .announcements import router as announcements_router
+from . import progression
 from .catalog import CATALOG
 from .db import Balance, Broadcast, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
 
@@ -54,6 +55,7 @@ app.include_router(passes_router)
 app.include_router(shop_router)
 app.include_router(donations_router)
 app.include_router(announcements_router)
+app.include_router(progression.router)
 
 
 @app.exception_handler(eco.EconomyError)
@@ -129,7 +131,8 @@ def run(player_id: str, action=None, ident: Identity | None = None, must_exist: 
                     eco.accrue_all(db, player_id, now)
                     extra = action(db, now) if action else None
                     state = build_state(db, player_id, now)
-                    state["profile"] = prof.profile_dict(player, ident.is_admin if ident else False)
+                    state["profile"] = prof.profile_dict(player, ident.is_admin if ident else False) | \
+                        progression.profile_extra(db, player)
             break
         except IntegrityError:
             # два первых запроса нового игрока одновременно: второй повторяем, игрок уже создан

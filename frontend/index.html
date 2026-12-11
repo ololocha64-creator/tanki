@@ -13,11 +13,12 @@
   <header class="topbar" id="currencies"></header>
 
   <div class="profile-row">
-    <button id="btn-nick" class="nick-chip frame"><span class="nick-ava">?</span><span id="nick-text">…</span><span class="nick-edit">✎</span></button>
+    <button id="btn-nick" class="nick-chip frame" aria-label="Личный кабинет"><span class="nick-ava">?</span><span class="nick-col"><span id="nick-text">…</span><span id="nick-lvl" class="nick-lvl"></span></span><span class="nick-edit">›</span></button>
     <button id="btn-admin" class="icon-btn hidden"><b>⚙</b><span>АДМИН</span></button>
   </div>
   <div class="menu-row">
-    <button id="btn-top" class="icon-btn"><b>🏆</b><span>ТОП</span></button>
+    <button id="btn-top" class="icon-btn"><b>❤</b><span>ТОП</span></button>
+    <button id="btn-rating" class="icon-btn"><b>🏆</b><span>РЕЙТИНГ</span></button>
     <button id="btn-streams" class="icon-btn"><b>📺</b><span>СТРИМЫ</span></button>
     <button id="btn-exchange" class="icon-btn"><b>💱</b><span>ОБМЕН</span></button>
     <button id="btn-support" class="icon-btn"><b>💬</b><span>ПОДДЕРЖКА</span></button>
@@ -118,6 +119,38 @@
   <div id="top-sub" class="admin-total" style="padding-top:10px"></div>
   <div id="top-list" class="admin-list"></div>
   <div id="top-me" class="top-me hidden"></div>
+</div>
+
+<!-- Личный кабинет -->
+<div id="profile" class="screen hidden">
+  <div class="screen-head">
+    <button class="back" data-close="profile">‹</button>
+    <h2>ЛИЧНЫЙ КАБИНЕТ</h2>
+    <span></span>
+  </div>
+  <div id="profile-body" class="pf"></div>
+</div>
+
+<!-- Рейтинг по приглашениям -->
+<div id="rating" class="screen hidden">
+  <div class="screen-head">
+    <button class="back" data-close="rating">‹</button>
+    <h2>РЕЙТИНГ ИГРОКОВ</h2>
+    <span></span>
+  </div>
+  <div id="rating-sub" class="admin-total" style="padding-top:10px"></div>
+  <div id="rating-list" class="admin-list"></div>
+  <div id="rating-me" class="top-me hidden"></div>
+</div>
+
+<!-- Выбор аватара -->
+<div id="ava-modal" class="modal hidden">
+  <div class="modal-box frame">
+    <h3>АВАТАР</h3>
+    <p class="muted">Выберите, как вас будут видеть другие игроки</p>
+    <div id="ava-grid" class="ava-grid"></div>
+    <button class="link-btn" data-close="ava-modal">Закрыть</button>
+  </div>
 </div>
 
 <!-- PRYDE+ -->

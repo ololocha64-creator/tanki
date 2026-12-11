@@ -48,6 +48,7 @@ class Catalog:
     milestones: list[dict] = field(default_factory=list)
     wheel: dict | None = None
     tree: dict | None = None
+    progression: dict = field(default_factory=dict)
 
 
 def rarity(chance) -> str:
@@ -139,6 +140,21 @@ def load_catalog(path: Path = CATALOG_PATH) -> Catalog:
             if x["item"] not in cat.items:
                 raise ValueError(f"Рулетка: неизвестный предмет {x['item']}")
     cat.tree = raw.get("tree")
+    cat.progression = pg = raw.get("progression") or {}
+    if pg:
+        for cur in pg.get("xp_sources", {}):
+            if cur not in cat.currencies:
+                raise ValueError(f"Опыт: неизвестная валюта {cur}")
+        if not pg.get("levels") or any(int(x) < 1 for x in pg["levels"]) or int(pg.get("level_xp_after", 1)) < 1:
+            raise ValueError("Опыт: неверные уровни")
+        ids = {a["id"] for a in pg.get("avatars", [])}
+        if pg.get("avatars") and pg.get("default_avatar") not in ids:
+            raise ValueError("Аватары: default_avatar не найден")
+        rw = [r for lst in pg.get("level_rewards", {}).values() for r in lst] + \
+             [r for lst in pg.get("referral_rewards", {}).values() for r in lst]
+        for r in rw:
+            if ("item" in r and r["item"] not in cat.items) or ("currency" in r and r["currency"] not in cat.currencies):
+                raise ValueError(f"Награда развития: неизвестно {r}")
     for m in cat.milestones:
         if m["counts_opened"] not in cat.items or m["reward"]["item"] not in cat.items or int(m["every"]) < 1:
             raise ValueError(f"Шкала {m['id']}: неверные настройки")

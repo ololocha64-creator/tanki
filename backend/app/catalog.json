@@ -1221,5 +1221,58 @@
       }
     ]
   },
-  "_wheel_comment": "wheel: рулетка во вкладке «Ялинка». cost — цена прокрута, segments — шарики на колесе (x/y — где шарик на картинке, %), chance — шанс. tree.slots — места для игрушек на ёлке (% от картинки)."
+  "_wheel_comment": "wheel: рулетка во вкладке «Ялинка». cost — цена прокрута, segments — шарики на колесе (x/y — где шарик на картинке, %), chance — шанс. tree.slots — места для игрушек на ёлке (% от картинки).",
+  "_progression_comment": "Развитие игрока. xp_sources: сколько опыта за получение валюты (per штук -> xp опыта; считается любое получение, кроме возврата заявок на вывод). levels: опыт, нужный для каждого следующего уровня (1-й элемент — для 1-го уровня); после конца списка каждый уровень требует level_xp_after. max_level: null — без предела. level_rewards: {\"2\": [{\"currency\":\"line\",\"amount\":5}] или [{\"item\":\"container_pride\",\"qty\":1}]} — награды за уровень (пока не согласованы). avatars: min_level — с какого уровня доступен. referral_rewards — награды за приглашение (пока не согласованы).",
+  "progression": {
+    "xp_sources": {
+      "line": {
+        "per": 1,
+        "xp": 10
+      },
+      "fan": {
+        "per": 10,
+        "xp": 1
+      }
+    },
+    "xp_exclude_kinds": [
+      "claim_refund"
+    ],
+    "levels": [
+      1000
+    ],
+    "level_xp_after": 1000,
+    "max_level": null,
+    "level_rewards": {},
+    "default_avatar": "av_king",
+    "avatars": [
+      {
+        "id": "av_king",
+        "name": "Король",
+        "image": "assets/av_king.webp",
+        "min_level": 0
+      },
+      {
+        "id": "av_cool",
+        "name": "Крутой",
+        "image": "assets/av_cool.webp",
+        "min_level": 0
+      },
+      {
+        "id": "av_happy",
+        "name": "Весёлый",
+        "image": "assets/av_happy.webp",
+        "min_level": 0
+      },
+      {
+        "id": "av_angry",
+        "name": "Злой",
+        "image": "assets/av_angry.webp",
+        "min_level": 0
+      }
+    ],
+    "referral_rewards": {
+      "referrer": [],
+      "invited": []
+    }
+  }
 }

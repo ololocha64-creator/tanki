@@ -79,6 +79,9 @@ def change_balance(db: Session, player_id: str, currency: str, delta: Decimal,
     row.amount = new_amount
     db.add(Transaction(player_id=player_id, kind=kind, asset=currency,
                        delta=delta, ref=ref, created_at=now))
+    if delta > 0:
+        from .progression import on_balance_change   # опыт за получение монет — в той же транзакции
+        on_balance_change(db, player_id, currency, delta, kind, now, cat)
     return new_amount
 
 

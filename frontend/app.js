@@ -325,14 +325,140 @@
 
 
   // ---------- профиль и ник ----------
+  const PG = () => (catalog && catalog.progression) || {};
+  const avatarDef = (id) => (PG().avatars || []).find((a) => a.id === id);
+  function avaImg(id, cls = "") {
+    const a = avatarDef(id);
+    return a ? `<img class="ava-img ${cls}" src="${esc(a.image)}" alt="">` : `<span class="ava-img ${cls} ava-ph">★</span>`;
+  }
+  const xpInt = (v) => Math.floor(Number(v) || 0).toLocaleString("ru-RU");
+  let shownLevel = null;
   function renderProfile() {
     const p = state && state.profile;
     if (!p) return;
     const nick = p.nickname || "Без ника";
     $("#nick-text").textContent = nick;
-    $(".nick-ava").textContent = (p.nickname || "?").trim().charAt(0).toUpperCase();
+    $(".nick-ava").innerHTML = avatarDef(p.avatar) ? avaImg(p.avatar) : esc((p.nickname || "?").trim().charAt(0).toUpperCase());
+    $("#nick-lvl").textContent = `УР. ${p.level || 0}`;
     $("#btn-admin").classList.toggle("hidden", !p.is_admin);
+    if (shownLevel !== null && (p.level || 0) > shownLevel) toast(`🎉 Новый уровень: ${p.level}!`);
+    shownLevel = p.level || 0;
     if (p.needs_nickname && $("#nick-modal").classList.contains("hidden")) openNick(true);
+    if (!$("#profile").classList.contains("hidden")) renderCabinet();
+  }
+
+  // ---------- личный кабинет ----------
+  function xpRules() {
+    const src = PG().xp_sources || {};
+    return Object.entries(src).map(([cur, r]) => {
+      const c = catalog.currencies.find((x) => x.id === cur);
+      return `<span class="xp-rule">${icon(c && c.image)} ${r.per} ${esc(c ? c.name : cur)} = <b>${r.xp} XP</b></span>`;
+    }).join("");
+  }
+  function renderCabinet() {
+    const p = state.profile;
+    const need = p.xp_for_next != null ? Number(p.xp_for_next) : null;
+    const pct = need ? Math.min(100, Math.max(0, Number(p.xp_in_level) / need * 100)) : 100;
+    const reg = p.registered_at ? new Date(p.registered_at).toLocaleDateString("ru-RU") : "—";
+    $("#profile-body").innerHTML = `
+      <div class="pf-card frame">
+        <button class="pf-ava" id="pf-ava" aria-label="Сменить аватар">${avaImg(p.avatar)}<span class="pf-ava-edit">✎</span></button>
+        <div class="pf-main">
+          <button class="pf-nick" id="pf-nick"><span>${esc(p.nickname || "Без ника")}</span> <i>✎</i></button>
+          <button class="pf-id" data-copy="${esc(p.tg_id)}">ID: <b>${esc(p.tg_id)}</b> <i>⧉</i></button>
+          <div class="pf-reg">В игре с ${reg}</div>
+        </div>
+      </div>
+
+      <div class="pf-lvl frame">
+        <div class="pf-lvl-top">
+          <div class="pf-badge"><small>УРОВЕНЬ</small><b>${p.level || 0}</b></div>
+          <div class="pf-lvl-info">
+            <div class="pf-xp-line"><span>Опыт</span><b>${need ? `${xpInt(p.xp_in_level)} / ${xpInt(need)} XP` : "максимум"}</b></div>
+            <div class="xpbar"><i style="width:${pct.toFixed(1)}%"></i></div>
+            <div class="pf-xp-sub">${need ? `До ${(p.level || 0) + 1} уровня: ${Math.ceil(need - Number(p.xp_in_level)).toLocaleString("ru-RU")} XP` : ""} · всего ${xpInt(p.xp)} XP</div>
+          </div>
+        </div>
+        <div class="xp-rules">${xpRules()}</div>
+      </div>
+
+      <div class="pf-ref frame">
+        <div class="pf-sec">👥 ПРИГЛАШАЙ ДРУЗЕЙ</div>
+        ${p.ref_link ? `
+          <button class="pf-link" data-copy="${esc(p.ref_link)}"><span>${esc(p.ref_link)}</span><i>⧉</i></button>
+          <div class="two"><button class="btn" data-copy="${esc(p.ref_link)}">КОПИРОВАТЬ</button><button class="btn" id="pf-share">ПОДЕЛИТЬСЯ</button></div>`
+        : `<div class="empty-msg">Ссылка появится, когда игра открыта через Telegram-бота</div>`}
+        <div class="pf-stats">
+          <div><b>${p.invited || 0}</b><small>приглашено</small></div>
+          ${p.referred_by ? `<div><b class="sm">${esc(p.referred_by)}</b><small>вас пригласил</small></div>` : ""}
+        </div>
+        <div class="btn-note">Друг засчитывается один раз — когда впервые запускает бота по вашей ссылке.</div>
+      </div>
+
+      <button class="btn block pf-rating" id="pf-rating">🏆 РЕЙТИНГ ИГРОКОВ</button>`;
+  }
+  function openProfile() {
+    if (!state || !state.profile) return;
+    renderCabinet();
+    $("#profile").classList.remove("hidden");
+  }
+  function openAvatars() {
+    const p = state.profile;
+    $("#ava-grid").innerHTML = (PG().avatars || []).map((a) => {
+      const locked = (p.level || 0) < (a.min_level || 0);
+      return `<button class="ava-opt ${a.id === p.avatar ? "on" : ""} ${locked ? "locked" : ""}" data-ava="${esc(a.id)}" ${locked ? "disabled" : ""}>
+        ${avaImg(a.id)}<span>${locked ? `🔒 ур. ${a.min_level}` : esc(a.name || "")}</span></button>`;
+    }).join("");
+    $("#ava-modal").classList.remove("hidden");
+  }
+  async function pickAvatar(id) {
+    if (id === state.profile.avatar) { $("#ava-modal").classList.add("hidden"); return; }
+    try {
+      state = await api("/profile/avatar", { method: "POST", body: JSON.stringify({ avatar: id }) });
+      syncedAt = Date.now();
+      $("#ava-modal").classList.add("hidden");
+      renderAll();
+      toast("Аватар установлен");
+    } catch (e) { toast(e.message, true); }
+  }
+  async function copyText(t) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(t); ok = true; } catch (_) {
+      const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand("copy"); } catch (_) {}
+      ta.remove();
+    }
+    toast(ok ? "Скопировано" : "Не удалось скопировать", !ok);
+  }
+  function shareRef() {
+    const link = state.profile.ref_link;
+    if (!link) return;
+    openUrl(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Залетай в ангар — собирай танки и контейнеры! 🎮")}`);
+  }
+
+  // ---------- рейтинг по приглашениям ----------
+  function rrow(r) {
+    const medal = { 1: "🥇", 2: "🥈", 3: "🥉" }[r.rank];
+    return `<div class="lrow rrow frame ${r.me ? "me" : ""} ${r.rank <= 3 ? "p" + r.rank : ""}">
+      <span class="r ${medal ? "medal" : ""}">${medal || r.rank}</span>
+      ${avaImg(r.avatar, "sm")}
+      <span class="n ${r.has_nickname ? "" : "none"}">${esc(r.nickname)}${r.me ? " · вы" : ""}<small>ур. ${r.level}</small></span>
+      <span class="a">${r.invited} <small>👥</small></span>
+    </div>`;
+  }
+  async function openRating() {
+    $("#rating").classList.remove("hidden");
+    $("#rating-list").innerHTML = `<div class="empty-msg">Загрузка…</div>`;
+    try {
+      const d = await api("/rating");
+      $("#rating-sub").textContent = `По количеству приглашённых друзей · игроков: ${d.total}`;
+      $("#rating-list").innerHTML = d.top.length ? d.top.map(rrow).join("")
+        : `<div class="empty-msg">Пока никто никого не пригласил.<br>Твоя ссылка — в личном кабинете!</div>`;
+      const inTop = d.top.some((r) => r.me);
+      $("#rating-me").classList.toggle("hidden", !d.me || inTop);
+      if (d.me && !inTop) $("#rating-me").innerHTML = rrow(d.me);
+    } catch (e) { toast(e.message, true); }
   }
 
   let nickForced = false;
@@ -1562,7 +1688,17 @@
   });
   $("#sheet-backdrop").addEventListener("click", closeSheet);
   $("#btn-storage").addEventListener("click", () => { renderStorage(); $("#storage").classList.remove("hidden"); });
-  $("#btn-nick").addEventListener("click", () => openNick(false));
+  $("#btn-nick").addEventListener("click", openProfile);
+  $("#btn-rating").addEventListener("click", openRating);
+  $("#profile-body").addEventListener("click", (e) => {
+    const cp = e.target.closest("[data-copy]");
+    if (cp) return copyText(cp.dataset.copy);
+    if (e.target.closest("#pf-ava")) return openAvatars();
+    if (e.target.closest("#pf-nick")) return openNick(false);
+    if (e.target.closest("#pf-share")) return shareRef();
+    if (e.target.closest("#pf-rating")) return openRating();
+  });
+  $("#ava-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-ava]"); if (b && !b.disabled) pickAvatar(b.dataset.ava); });
   $("#nick-save").addEventListener("click", saveNick);
   $("#nick-input").addEventListener("keydown", (e) => { if (e.key === "Enter") saveNick(); });
   $("#nick-cancel").addEventListener("click", () => { if (!nickForced) $("#nick-modal").classList.add("hidden"); });
@@ -1612,6 +1748,10 @@
       setInterval(() => { loadAdminClaims(); loadAdminOrders(); }, 60000);
     }
     document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+    // переход из кнопок бота: ?screen=profile / ?screen=rating
+    const scr = new URLSearchParams(location.search).get("screen") || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param);
+    if (scr === "profile" && state && !state.profile.needs_nickname) openProfile();
+    if (scr === "rating") openRating();
   }
   boot();
 })();

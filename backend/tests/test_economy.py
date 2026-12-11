@@ -760,3 +760,85 @@ def test_announcements(monkeypatch):
         a = r.json()["announcements"][0]
         assert a["broadcast"]["status"] == "sending" and a["in_game"] is False
         assert sent and sent[0][2] == "📢 Новый контейнер!"
+
+
+def test_xp_levels_math():
+    from app import progression as pg
+    assert pg.level_info(Decimal(0))["level"] == 0
+    li = pg.level_info(Decimal("999.99"))
+    assert li["level"] == 0 and li["xp_for_next"] == 1000
+    li = pg.level_info(Decimal("2500"))
+    assert li["level"] == 2 and li["xp_in_level"] == 500
+    assert pg.xp_for_currency("line", Decimal(1), "grant") == 10
+    assert pg.xp_for_currency("fan", Decimal("0.1"), "clicker") == Decimal("0.01")
+    assert pg.xp_for_currency("pride", Decimal(100), "open") == 0
+    assert pg.xp_for_currency("line", Decimal(5), "claim_refund") == 0
+
+
+def test_xp_from_coins(db):
+    from app.db import Player
+    p = db.get(Player, PID)
+    start = Decimal(p.xp or 0)
+    eco.change_balance(db, PID, "fan", Decimal(10), "clicker", None, T0)        # 10 фанат = 1 XP
+    eco.change_balance(db, PID, "line", Decimal(5), "grant", None, T0)          # 5 лайн = 50 XP
+    eco.change_balance(db, PID, "line", Decimal(-5), "buy", None, T0)           # трата не отнимает опыт
+    db.flush()
+    assert Decimal(db.get(Player, PID).xp) - start == 51
+    eco.change_balance(db, PID, "line", Decimal(100), "grant", None, T0)        # +1000 XP -> уровень 1
+    assert db.get(Player, PID).level == 1
+
+
+def test_level_rewards(db, monkeypatch):
+    from app import progression as pg
+    from app.db import Player
+    monkeypatch.setitem(CATALOG.progression, "level_rewards", {"1": [{"currency": "pride", "amount": 7}]})
+    before = bal(db, "pride")
+    eco.change_balance(db, PID, "line", Decimal(100), "grant", None, T0)
+    eco.change_balance(db, PID, "line", Decimal(1), "grant", None, T0)          # повторно награда не выдаётся
+    assert bal(db, "pride") - before == 7 and db.get(Player, PID).level == 1
+
+
+def test_profile_avatar_referrals_rating(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main, streams, claims, donations, announcements, progression, bot
+    from app.db import BotSubscriber
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    for m in (main, streams, claims, donations, announcements, progression):
+        monkeypatch.setattr(m, "SessionLocal", SL)
+    monkeypatch.setattr(main, "init_db", lambda: Base.metadata.create_all(engine))
+    monkeypatch.setattr(bot, "BOT_USERNAME", "prydeblitz_bot")
+    progression._rating_cache.clear()
+    h = {"X-Player-Id": "p1"}
+    with TestClient(main.app) as c:
+        st = c.get("/api/state", headers=h).json()["profile"]
+        assert st["avatar"] == "av_king" and st["level"] == 0 and st["xp_for_next"] == "1000"
+        st = c.post("/api/profile/avatar", headers=h, json={"avatar": "av_cool"}).json()["profile"]
+        assert st["avatar"] == "av_cool"
+        assert c.post("/api/profile/avatar", headers=h, json={"avatar": "nope"}).status_code == 400
+        with SL() as db, db.begin():
+            for tid in ("tg:100", "tg:200"):
+                eco.get_or_create_player(db, tid, T0)
+        now = eco.utcnow()
+        assert progression.ref_link("tg:100") == "https://t.me/prydeblitz_bot?start=100"
+        assert progression.register_referral(100, "100", None, "Я", now) is None          # сам себя
+        assert progression.register_referral(200, "100", None, "B", now) is None          # уже играет
+        assert progression.register_referral(999, "555", None, "X", now) is None          # нет такого пригласившего
+        r = progression.register_referral(301, "100", "u301", "Петя", now)
+        assert r == {"referrer_chat": 100, "total": 1, "name": "Петя"}
+        assert progression.register_referral(301, "100", None, None, now) is None         # повторный /start
+        assert progression.register_referral(301, "200", None, None, now) is None         # уже засчитан другому
+        with SL() as db, db.begin():                                                       # старый пользователь бота
+            db.add(BotSubscriber(chat_id=302, started_at=now - timedelta(days=3), active=True))
+        assert progression.register_referral(302, "200", None, None, now) is None
+        progression.register_referral(303, "200", None, "C", now + timedelta(seconds=1))
+        progression.register_referral(304, "200", None, "D", now + timedelta(seconds=2))
+        progression.register_referral(305, "100", None, "E", now + timedelta(seconds=3))   # 2:2, но 200 раньше? нет — 200 набрал 2 в +2с, 100 в +3с
+        d = progression.rating(SL(), "tg:100")
+        assert [(r["rank"], r["invited"]) for r in d["top"]] == [(1, 2), (2, 2)]
+        assert d["top"][0]["me"] is False and d["top"][1]["me"] is True
+        with SL() as db:
+            from app.db import Player
+            assert db.get(Player, "tg:301").referred_by == "tg:100"
+        txt = progression.rating_text(10)
+        assert "🥇 1." in txt and "2 приглашённых" in txt

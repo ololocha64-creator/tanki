@@ -38,6 +38,11 @@ class Player(Base):
     tg_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     first_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # развитие игрока (у старых записей колонки появятся с NULL — код считает NULL как 0/по умолчанию)
+    xp = mapped_column(Numeric(24, 8), nullable=True)
+    level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    avatar: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    referred_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class NicknameLog(Base):
@@ -251,6 +256,15 @@ class Announcement(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     broadcast_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Referral(Base):
+    """Приглашение: один приглашённый засчитывается только один раз (unique invited_id)."""
+    __tablename__ = "referrals"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    invited_id: Mapped[str] = mapped_column(String(64), unique=True)
+    referrer_id: Mapped[str] = mapped_column(String(64), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 

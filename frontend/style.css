@@ -387,9 +387,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 /* ---------- меню ---------- */
 .profile-row #btn-admin { margin-left: auto; }
-.menu-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 12px 0; }
+.menu-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; padding: 8px 12px 0; }
 .menu-row .icon-btn { min-width: 0; padding: 7px 4px; }
-.menu-row .icon-btn span { font-size: 9.5px; }
+.menu-row .icon-btn span { font-size: 8.5px; letter-spacing: .02em; }
 .ex-box { display: grid; gap: 10px; }
 .ex-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 10px; background: #121820; }
 .ex-row .cur-l { display: flex; align-items: center; gap: 8px; font-weight: 800; }
@@ -684,3 +684,72 @@ b.pink { color: #ff6fb3; }
 .news .x { position: absolute; top: 4px; right: 6px; width: 28px; height: 28px; font-size: 18px; color: var(--gold-1); }
 .ann-list .hist { align-items: flex-start; gap: 8px; }
 .ann-list .hist span:first-child { white-space: pre-wrap; word-break: break-word; }
+
+/* ---------- аватар у ника ---------- */
+.nick-ava { overflow: hidden; }
+.nick-ava .ava-img { width: 100%; height: 100%; }
+.nick-chip .nick-ava { width: 34px; height: 34px; flex-basis: 34px; box-shadow: 0 0 0 2px var(--gold-2), 0 0 10px rgba(224,169,58,.45); }
+.nick-col { display: flex; flex-direction: column; min-width: 0; text-align: left; line-height: 1.1; }
+.nick-lvl { font-size: 10px; font-weight: 900; letter-spacing: .1em; color: var(--gold-1); opacity: .85; }
+.ava-img { display: block; border-radius: 50%; object-fit: cover; background: #0e1318; }
+.ava-ph { display: grid; place-items: center; color: #fff; }
+
+/* ---------- личный кабинет ---------- */
+.pf { padding: 12px 12px calc(20px + var(--safe-b)); display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.pf-card { display: flex; align-items: center; gap: 14px; padding: 14px; }
+.pf-ava { position: relative; width: 96px; height: 96px; flex: 0 0 96px; border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--gold-2), 0 0 22px rgba(224,169,58,.5); }
+.pf-ava .ava-img { width: 100%; height: 100%; }
+.pf-ava-edit { position: absolute; right: -2px; bottom: -2px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 15px; color: #2a1700; background: linear-gradient(180deg, #ffd76a, #c27a10); box-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.pf-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.pf-nick { font-size: 20px; font-weight: 900; max-width: 100%; display: flex; gap: 6px; align-items: center; }
+.pf-nick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-nick i, .pf-id i, .pf-link i { font-style: normal; color: var(--gold-1); font-size: 14px; }
+.pf-id { font-size: 13px; color: var(--muted); padding: 4px 10px; border-radius: 8px; background: #0e1318; box-shadow: inset 0 0 0 1px #2e3743; }
+.pf-id b { color: var(--text); font-variant-numeric: tabular-nums; }
+.pf-reg { font-size: 12px; color: var(--muted); }
+
+.pf-lvl { padding: 14px; }
+.pf-lvl-top { display: flex; gap: 14px; align-items: center; }
+.pf-badge { width: 70px; height: 70px; flex: 0 0 70px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(70% 70% at 50% 35%, #ffd76a, #b86d0c); color: #2a1700; box-shadow: 0 0 18px rgba(224,169,58,.45), inset 0 -3px 0 rgba(0,0,0,.25); }
+.pf-badge small { font-size: 9px; font-weight: 900; letter-spacing: .12em; }
+.pf-badge b { font-size: 32px; line-height: 1; font-weight: 900; }
+.pf-lvl-info { flex: 1; min-width: 0; }
+.pf-xp-line { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+.pf-xp-line span { color: var(--muted); font-weight: 700; }
+.pf-xp-line b { color: var(--gold-1); font-variant-numeric: tabular-nums; }
+.xpbar { height: 14px; border-radius: 8px; background: #0b0f14; box-shadow: inset 0 0 0 1px #2e3743; overflow: hidden; }
+.xpbar i { display: block; height: 100%; border-radius: 8px; min-width: 4px;
+  background: linear-gradient(90deg, #4b8bff, #7ad0ff); box-shadow: 0 0 10px rgba(122,208,255,.6); transition: width .6s ease; }
+.pf-xp-sub { font-size: 11px; color: var(--muted); margin-top: 6px; }
+.xp-rules { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.xp-rule { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 4px 9px; border-radius: 20px; background: #0e1318; box-shadow: inset 0 0 0 1px #2e3743; }
+.xp-rule .icon { width: 18px; height: 18px; }
+.xp-rule b { color: #7ad0ff; }
+
+.pf-ref { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.pf-sec { font-weight: 900; letter-spacing: .14em; font-size: 13px; color: var(--gold-1); }
+.pf-link { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #0e1318; box-shadow: inset 0 0 0 1px #2e3743; text-align: left; }
+.pf-link span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #9fd3ff; }
+.pf-stats { display: flex; gap: 10px; }
+.pf-stats > div { flex: 1; min-width: 0; padding: 8px; border-radius: 10px; background: #0e1318; text-align: center; display: flex; flex-direction: column; }
+.pf-stats b { font-size: 24px; color: var(--gold-1); font-weight: 900; }
+.pf-stats b.sm { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 0; }
+.pf-stats small { font-size: 11px; color: var(--muted); }
+
+/* ---------- выбор аватара ---------- */
+.ava-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 6px; }
+.ava-opt { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; border-radius: 14px; background: #0e1318;
+  box-shadow: inset 0 0 0 1px #2e3743; font-size: 12px; font-weight: 800; }
+.ava-opt .ava-img { width: 96px; height: 96px; }
+.ava-opt.on { box-shadow: inset 0 0 0 2px var(--gold-2), 0 0 16px rgba(224,169,58,.35); color: var(--gold-1); }
+.ava-opt.locked { opacity: .45; }
+
+/* ---------- рейтинг ---------- */
+.rrow { grid-template-columns: 34px 36px 1fr auto; }
+.rrow .ava-img.sm { width: 36px; height: 36px; box-shadow: 0 0 0 1.5px var(--gold-2); }
+.rrow .n { display: flex; flex-direction: column; }
+.rrow .n small { font-size: 10px; color: var(--muted); font-weight: 700; }
+.rrow .a small { font-size: 14px; }
