@@ -1103,7 +1103,8 @@
     let status, action;
     if (!st.owned) {
       status = `${n} наград · первая сразу, дальше по одной в сутки`;
-      action = `<button class="btn block" id="pass-buy">КУПИТЬ ЗА ${d.price_stars} ⭐</button>`;
+      action = `<button class="btn block" id="pass-buy">КУПИТЬ ЗА ${d.price_stars} ⭐</button>
+        <button class="link-btn" id="pass-check">Оплатил, но ${esc(d.name)} не активировался? Проверить оплату</button>`;
     } else if (st.claimed >= n) {
       status = "Все награды получены 🎉"; action = "";
     } else {
@@ -1124,6 +1125,7 @@
         return `<div class="prw frame ${cls}"><span class="day">ДЕНЬ ${i + 1}</span>${icon(x.image)}<span class="lb">${esc(x.label)}</span><span class="stt">${stt}</span></div>`;
       }).join("")}</div>`;
     const buy = $("#pass-buy"); if (buy) buy.onclick = buyPass;
+    const chk = $("#pass-check"); if (chk) chk.onclick = () => checkPassPayment(true);
     const cl = $("#pass-claim"); if (cl) cl.onclick = claimPass;
   }
   function openPass() { $("#pass").classList.remove("hidden"); renderPass(); }
@@ -1141,11 +1143,20 @@
             await sync();
             if ((passSt() || {}).owned) break;
           }
+          if (!(passSt() || {}).owned) await checkPassPayment(false);   // бот не успел — сверяемся с Telegram
           renderPass();
           if ((passSt() || {}).owned) { toast(`${d.name} активирован!`); tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success"); }
         } else if (status === "failed") toast("Оплата не прошла", true);
       });
     } catch (e) { toast(e.message, true); }
+  }
+  async function checkPassPayment(manual) {
+    try {
+      const r = await api("/passes/sync", { method: "POST" });
+      await sync(); renderPass();
+      if ((passSt() || {}).owned) { if (r.granted) toast(`Оплата найдена — ${passDef().name} активирован!`); }
+      else if (manual) toast(r.payments ? "Оплата найдена, но пропуск не выдан — напишите в поддержку" : "Оплат от вашего аккаунта не найдено. Если списание было — напишите в поддержку", true);
+    } catch (e) { if (manual) toast(e.message, true); }
   }
   async function claimPass() {
     const d = passDef();
@@ -1466,6 +1477,30 @@
     } catch (e) { toast(e.message, true); }
     globeBusy = false;
     if (globePending) globeTimer = setTimeout(flushGlobe, 300);
+  }
+
+  // ---------- админ: оплаты Stars ----------
+  async function openStars() {
+    toast("Сверяем оплаты с Telegram…");
+    try {
+      const d = await api("/admin/stars");
+      const ST = { ok: ["выдано", "ok"], granted_now: ["ДОВЫДАНО сейчас", "ok"], refunded: ["возврат", "off"],
+                   owned: ["пас уже был — нужен возврат", "bad"], unknown_item: ["не пас", "off"] };
+      const fresh = d.payments.filter((p) => p.status === "granted_now").length;
+      openSheet(`
+        <h3>⭐ ОПЛАТЫ STARS</h3>
+        <div class="don-sum">
+          <div class="frame"><b>${d.balance != null ? fmt(d.balance) : "—"}</b><span>баланс бота ⭐</span></div>
+          <div class="frame"><b>${fmt(d.total_stars)}</b><span>получено всего ⭐</span></div>
+          <div class="frame"><b>${d.payments.length}</b><span>оплат</span></div>
+        </div>
+        ${fresh ? `<div class="btn-note" style="color:#9fe6c2">Довыдано пропусков по недошедшим оплатам: ${fresh}</div>` : ""}
+        ${d.payments.length ? d.payments.map((p) => { const [t, c] = ST[p.status] || [p.status, "off"];
+          return `<div class="bc-card" style="margin-top:8px"><div class="bc-top"><b>${p.amount} ⭐ · ${esc(p.username ? "@" + p.username : p.first_name || "")}</b><span class="bc-st ${c}">${t}</span></div>
+            <div class="btn-note">ID ${p.user_id} · ${p.date ? new Date(p.date * 1000).toLocaleString("ru-RU") : ""}</div></div>`; }).join("")
+          : `<div class="btn-note">Оплат звёздами пока нет</div>`}
+        <div class="btn-note" style="margin-top:10px">Звёзды копятся на балансе бота: @BotFather → ваш бот → Balance. Вывод через Fragment, звёзды становятся доступны к выводу через 21 день.</div>`);
+    } catch (e) { toast(e.message, true); }
   }
 
   // ---------- админ: покупки за Лайны ----------
@@ -1850,6 +1885,7 @@
     const pd = e.target.closest("[data-pdays]");
     if (pd) { purchDays = Number(pd.dataset.pdays); return openPurchases(); }
     if (e.target.closest("#admin-purch")) return openPurchases();
+    if (e.target.closest("#admin-stars")) return openStars();
     const wg = e.target.closest("#wd-go");
     if (wg) return doWithdraw(wg.dataset.wdcur);
     const eo = e.target.closest("[data-exopen]");

@@ -1,7 +1,7 @@
 """Платный пропуск PRYDE+ (Telegram Stars): покупка, награды по дням, выдача админом."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -111,27 +111,99 @@ def check_pre_checkout(q: dict) -> str | None:
     return None
 
 
-def record_payment(msg: dict) -> str | None:
-    """Обрабатывает successful_payment. Возвращает id пропуска, если он выдан сейчас."""
-    sp = msg.get("successful_payment") or {}
-    parsed = parse_payload(sp.get("invoice_payload", ""))
-    charge = sp.get("telegram_payment_charge_id")
-    if not parsed or not charge:
-        return None
+def grant_payment(charge: str, payload: str, amount: int, now: datetime) -> str:
+    """Выдаёт товар по оплате Stars ровно один раз (charge_id уникален).
+    Возвращает: granted — выдано сейчас; duplicate — уже обработано; owned — пас уже был (нужен возврат);
+    bad — неизвестный товар."""
+    parsed = parse_payload(payload)
+    if not parsed or not charge or parsed[0] not in CATALOG.passes:
+        return "bad"
     pass_id, player_id = parsed
-    now = eco.utcnow()
     with SessionLocal() as db, db.begin():
         if db.execute(select(StarPayment).where(StarPayment.charge_id == charge)).first():
-            return None   # повторная доставка обновления
+            return "duplicate"   # повторная доставка / сверка
         eco.get_or_create_player(db, player_id, now)
-        db.add(StarPayment(charge_id=charge, player_id=player_id, payload=sp.get("invoice_payload", ""),
-                           amount=int(sp.get("total_amount", 0)), created_at=now))
+        db.add(StarPayment(charge_id=charge, player_id=player_id, payload=payload, amount=int(amount), created_at=now))
         try:
-            activate(db, player_id, pass_id, now, "stars", charge)
+            with db.begin_nested():
+                activate(db, player_id, pass_id, now, "stars", charge)
         except eco.EconomyError:
             print(f"payment {charge}: pass already owned by {player_id} — нужен возврат", flush=True)
-            return None
-    return pass_id
+            return "owned"
+    return "granted"
+
+
+def record_payment(msg: dict) -> tuple[str, str | None]:
+    """Обрабатывает successful_payment. Возвращает (статус, id пропуска)."""
+    sp = msg.get("successful_payment") or {}
+    payload = sp.get("invoice_payload", "")
+    parsed = parse_payload(payload)
+    status = grant_payment(sp.get("telegram_payment_charge_id"), payload, int(sp.get("total_amount", 0)), eco.utcnow())
+    return status, (parsed[0] if parsed else None)
+
+
+# ---------------- сверка с Telegram ----------------
+
+async def star_transactions(max_pages: int = 20) -> list[dict]:
+    """Все транзакции Stars бота из Telegram (getStarTransactions), новые первыми."""
+    out, offset = [], 0
+    for _ in range(max_pages):
+        r = await bot.tg("getStarTransactions", {"offset": offset, "limit": 100})
+        if not r.get("ok"):
+            raise HTTPException(502, f"Telegram: {r.get('description', 'ошибка')}")
+        txs = (r.get("result") or {}).get("transactions") or []
+        out += txs
+        if len(txs) < 100:
+            break
+        offset += 100
+    return sorted(out, key=lambda t: t.get("date", 0), reverse=True)
+
+
+def _incoming(txs: list[dict]) -> list[dict]:
+    """Входящие оплаты от пользователей; оплаты, по которым был возврат, помечаются refunded."""
+    refunded = {t["id"] for t in txs if (t.get("receiver") or {}).get("type") == "user"}
+    rows = []
+    for t in txs:
+        src = t.get("source") or {}
+        if src.get("type") != "user":
+            continue
+        u = src.get("user") or {}
+        rows.append({"id": t["id"], "amount": int(t.get("amount", 0)), "date": t.get("date"),
+                     "user_id": u.get("id"), "username": u.get("username"), "first_name": u.get("first_name"),
+                     "payload": src.get("invoice_payload", ""), "refunded": t["id"] in refunded})
+    return rows
+
+
+async def reconcile(only_user: int | None = None) -> list[dict]:
+    """Довыдаёт товар по оплатам, которые есть в Telegram, но не дошли до игры (сбой, деплой и т.п.)."""
+    rows = _incoming(await star_transactions())
+    with SessionLocal() as db:
+        known = {c for (c,) in db.execute(select(StarPayment.charge_id))}
+    for r in rows:
+        if only_user is not None and r["user_id"] != only_user:
+            continue
+        if r["id"] in known:
+            r["status"] = "ok"
+        elif r["refunded"]:
+            r["status"] = "refunded"
+        else:
+            when = datetime.fromtimestamp(r["date"], timezone.utc).replace(tzinfo=None) if r.get("date") else eco.utcnow()
+            res = grant_payment(r["id"], r["payload"], r["amount"], when)
+            r["status"] = {"granted": "granted_now", "duplicate": "ok", "owned": "owned", "bad": "unknown_item"}[res]
+            if res == "granted":
+                await notify_admins(f"⭐ Довыдан пропуск по оплате, которая не дошла до игры: {r['amount']}⭐ от {who(r)}")
+    return [r for r in rows if only_user is None or r["user_id"] == only_user]
+
+
+def who(r: dict) -> str:
+    name = f"@{r['username']}" if r.get("username") else (r.get("first_name") or "игрок")
+    return f"{name} (id {r.get('user_id')})"
+
+
+async def notify_admins(text: str) -> None:
+    from .support import admin_chats
+    for chat in admin_chats():
+        await bot.tg("sendMessage", {"chat_id": chat, "text": text})
 
 
 # ---------------- API ----------------
@@ -154,6 +226,33 @@ async def invoice(pass_id: str, ident: Identity = Depends(current_identity)):
     if not r.get("ok"):
         raise HTTPException(502, "Telegram не создал счёт, попробуйте ещё раз")
     return {"link": r["result"]}
+
+
+_sync_at: dict[str, float] = {}
+
+
+@router.post("/api/passes/sync")
+async def player_sync(ident: Identity = Depends(current_identity)):
+    """Игрок: «Оплатил, но пропуск не появился» — сверка его оплат с Telegram."""
+    import time
+    if not bot.BOT_TOKEN or not ident.id.startswith("tg:"):
+        raise HTTPException(400, "Проверка оплаты работает только в Telegram")
+    if time.monotonic() - _sync_at.get(ident.id, -99) < 10:
+        raise HTTPException(429, "Подождите 10 секунд и попробуйте снова")
+    _sync_at[ident.id] = time.monotonic()
+    rows = await reconcile(int(ident.id[3:]))
+    return {"granted": sum(r["status"] == "granted_now" for r in rows), "payments": len(rows)}
+
+
+@router.get("/api/admin/stars")
+async def admin_stars(admin: str = Depends(require_admin)):
+    """Оплаты Stars из Telegram + сверка (недошедшие оплаты сразу довыдаются)."""
+    if not bot.BOT_TOKEN:
+        raise HTTPException(400, "Бот не подключён")
+    rows = await reconcile()
+    bal = await bot.tg("getMyStarBalance", {})
+    balance = (bal.get("result") or {}).get("amount") if bal.get("ok") else None
+    return {"balance": balance, "payments": rows[:200], "total_stars": sum(r["amount"] for r in rows if not r["refunded"])}
 
 
 class PassIn(BaseModel):

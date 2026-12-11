@@ -41,7 +41,7 @@ async def setup_bot(base_url: str | None = None) -> dict:
         log.warning("Нет публичного адреса — откройте /tg/setup в браузере")
         return {"error": "нет публичного адреса"}
     wh = await tg("setWebhook", {"url": f"{PUBLIC_URL}/tg/webhook", "secret_token": WEBHOOK_SECRET,
-                                 "allowed_updates": ["message", "my_chat_member", "pre_checkout_query", "callback_query"], "drop_pending_updates": True})
+                                 "allowed_updates": ["message", "my_chat_member", "pre_checkout_query", "callback_query"], "drop_pending_updates": False})  # не терять оплаты при деплое
     me = await tg("getMe", {})
     BOT_USERNAME = (me.get("result") or {}).get("username", "")
     await tg("setMyCommands", {"commands": [{"command": "start", "description": "Играть"},
@@ -133,8 +133,21 @@ async def webhook(request: Request, x_telegram_bot_api_secret_token: str | None 
         return {"ok": True}
     msg = update.get("message") or {}
     if msg.get("successful_payment"):
-        granted = passes.record_payment(msg)
-        if granted:
+        sp = msg["successful_payment"]
+        u = msg.get("from") or {}
+        info = {"username": u.get("username"), "first_name": u.get("first_name"), "user_id": u.get("id")}
+        try:
+            status, granted = passes.record_payment(msg)
+        except Exception as e:   # не теряем платёж молча: админы узнают, сверка довыдаст
+            log.exception("successful_payment failed")
+            await passes.notify_admins(f"⚠️ Оплата {sp.get('total_amount')}⭐ от {passes.who(info)} не обработана: {e}\n"
+                                       f"Откройте админку → «⭐ ОПЛАТЫ STARS», пропуск довыдастся автоматически.")
+            return {"ok": True}
+        if status != "duplicate":
+            note = {"granted": "пропуск выдан ✅", "owned": "пропуск УЖЕ был — сделайте возврат звёзд",
+                    "bad": "неизвестный товар"}[status]
+            await passes.notify_admins(f"⭐ Оплата {sp.get('total_amount')}⭐ от {passes.who(info)}: {note}")
+        if status == "granted":
             name = passes.CATALOG.passes[granted]["name"]
             kb = {"inline_keyboard": [[{"text": f"🎁 Забрать награду {name}", "web_app": {"url": PUBLIC_URL}}]]} if PUBLIC_URL else None
             payload = {"chat_id": msg["chat"]["id"], "text": f"✅ {name} активирован! Первая награда уже ждёт в игре."}

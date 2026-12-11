@@ -479,12 +479,48 @@ def test_stars_payment(monkeypatch):
     assert passes.check_pre_checkout({**q, "total_amount": 1}) is not None       # подмена цены
     msg = {"chat": {"id": 42}, "successful_payment": {"invoice_payload": pay, "total_amount": 250,
                                                        "telegram_payment_charge_id": "ch_1"}}
-    assert passes.record_payment(msg) == "pryde_plus_s1"
-    assert passes.record_payment(msg) is None                                     # повторная доставка
+    assert passes.record_payment(msg) == ("granted", "pryde_plus_s1")
+    assert passes.record_payment(msg)[0] == "duplicate"                           # повторная доставка
     with SL() as db:
         assert len(db.execute(select(StarPayment)).scalars().all()) == 1
         assert db.execute(select(PlayerPass)).scalar_one().source == "stars"
     assert passes.check_pre_checkout({**q, "id": "q2"}) == "Пропуск уже активирован"
+
+
+def test_stars_reconcile_missed_payment(monkeypatch):
+    """Оплата есть в Telegram, но successful_payment до игры не дошёл — сверка довыдаёт пас один раз."""
+    import asyncio
+    from app import passes, bot, support
+    from app.db import PlayerPass, StarPayment
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(passes, "SessionLocal", SL)
+    monkeypatch.setattr(support, "ADMIN_IDS", {"tg:1"})
+    sent = []
+    txs = [
+        {"id": "ch_lost", "amount": 250, "date": 1765459620,
+         "source": {"type": "user", "user": {"id": 77, "username": "leha"}, "invoice_payload": passes.make_payload("pryde_plus_s1", "tg:77")}},
+        {"id": "ch_ref", "amount": 250, "date": 1765459000,
+         "source": {"type": "user", "user": {"id": 78}, "invoice_payload": passes.make_payload("pryde_plus_s1", "tg:78")}},
+        {"id": "ch_ref", "amount": 250, "date": 1765459100, "receiver": {"type": "user", "user": {"id": 78}}},
+    ]
+
+    async def fake(method, params):
+        sent.append((method, params))
+        if method == "getStarTransactions":
+            return {"ok": True, "result": {"transactions": txs if params["offset"] == 0 else []}}
+        return {"ok": True}
+    monkeypatch.setattr(bot, "tg", fake)
+    rows = asyncio.run(passes.reconcile())
+    st = {r["id"]: r["status"] for r in rows}
+    assert st == {"ch_lost": "granted_now", "ch_ref": "refunded"}
+    assert any(m == "sendMessage" and p["chat_id"] == 1 for m, p in sent)          # админ уведомлён
+    rows = asyncio.run(passes.reconcile(77))                                        # повторная сверка
+    assert [r["status"] for r in rows] == ["ok"]
+    with SL() as db:
+        assert [p.player_id for p in db.execute(select(PlayerPass)).scalars()] == ["tg:77"]
+        assert len(db.execute(select(StarPayment)).scalars().all()) == 1
 
 
 def test_line_shop(monkeypatch):
