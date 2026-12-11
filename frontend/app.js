@@ -375,6 +375,7 @@
   const donLabel = (d) => !d ? "" : [d.uah ? `${fmt(d.uah)} грн` : "", d.stars ? `${fmt(d.stars)} ⭐` : ""].filter(Boolean).join(" · ");
   function openAdmin() {
     $("#admin").classList.remove("hidden");
+    loadAnnouncements();
     loadAdminDonations();
     loadAdminOrders();
     loadAdminClaims();
@@ -1397,6 +1398,63 @@
     wheelBusy = false; updWheelBtn();
   }
 
+
+  // ---------- объявления: плашка в ангаре ----------
+  const seenNews = () => { try { return JSON.parse(localStorage.getItem("news_closed") || "[]"); } catch (_) { return []; } };
+  function closeNews(id) {
+    const s = seenNews(); s.push(id);
+    try { localStorage.setItem("news_closed", JSON.stringify(s.slice(-50))); } catch (_) {}
+    window.__newsClosed = (window.__newsClosed || []).concat(id);
+    renderNews();
+  }
+  function renderNews() {
+    const box = $("#news"); if (!box) return;
+    const closed = new Set([...seenNews(), ...(window.__newsClosed || [])]);
+    box.innerHTML = (state.news || []).filter((n) => !closed.has(n.id)).map((n) => `
+      <div class="news frame"><span class="ic">📢</span>
+        <div class="tx">${esc(n.text)}<small>${dt(n.at)}</small></div>
+        <button class="x" data-newsx="${n.id}">×</button></div>`).join("");
+  }
+
+  // ---------- админ: объявления ----------
+  let annPoll = null;
+  async function loadAnnouncements() {
+    try { renderAnnouncements(await api("/admin/announcements")); } catch (_) {}
+  }
+  function renderAnnouncements(d) {
+    clearTimeout(annPoll);
+    const prev = $("#ann-text") ? $("#ann-text").value : "";
+    const st = (b) => !b ? "" : ` · рассылка: ${b.status === "sending" ? "идёт" : b.status === "done" ? "готово" : "прервана"} ${b.sent}/${b.total}${b.failed ? `, не доставлено ${b.failed}` : ""}`;
+    if (d.announcements.some((a) => a.broadcast && a.broadcast.status === "sending")) annPoll = setTimeout(loadAnnouncements, 2000);
+    $("#admin-announce").innerHTML = `
+      <div class="adm-stream frame">
+        <div class="s-name">📢 ОБЪЯВЛЕНИЕ</div>
+        <textarea id="ann-text" class="inp" rows="3" maxlength="3500" placeholder="Например: 🎄 В игре появилась Ялинка! Крути рулетку и наряжай ёлку">${esc(prev)}</textarea>
+        <label class="chk"><input type="checkbox" id="ann-game" checked> Показать в игре (плашка в ангаре)</label>
+        <label class="chk"><input type="checkbox" id="ann-bot" checked> Разослать в бота (получателей: ${d.recipients})</label>
+        <button class="btn block" id="ann-send">📢 ОТПРАВИТЬ</button>
+        ${d.bot_enabled ? "" : `<div class="btn-note">BOT_TOKEN не задан — только в игре</div>`}
+        ${d.announcements.length ? `<div class="ann-list">${d.announcements.slice(0, 6).map((a) => `
+          <div class="hist"><span>${esc(a.text.length > 90 ? a.text.slice(0, 90) + "…" : a.text)}
+            <span class="btn-note">${dt(a.created_at)}${a.in_game ? (a.active ? " · в игре" : " · скрыто") : ""}${st(a.broadcast)}</span></span>
+            ${a.in_game && a.active ? `<button class="chip danger" data-annhide="${a.id}">скрыть</button>` : ""}</div>`).join("")}</div>` : ""}
+      </div>`;
+  }
+  async function sendAnnouncement() {
+    const text = ($("#ann-text").value || "").trim();
+    const in_game = $("#ann-game").checked, notify = $("#ann-bot").checked;
+    if (!text) return toast("Напишите текст объявления", true);
+    if (!in_game && !notify) return toast("Выберите: в игре и/или в бота", true);
+    if (!(await ask(notify ? "Отправить объявление всем игрокам в бота?" : "Показать объявление в игре?"))) return;
+    try {
+      const d = await api("/admin/announcements", { method: "POST", body: JSON.stringify({ text, in_game, notify }) });
+      $("#ann-text").value = "";
+      renderAnnouncements(d);
+      toast(notify ? "Объявление отправлено, рассылка идёт" : "Объявление показано в игре");
+      sync();
+    } catch (e) { toast(e.message, true); }
+  }
+
   // ---------- события ----------
   document.addEventListener("click", (e) => {
     const up = e.target.closest("[data-upgrade]");
@@ -1428,6 +1486,11 @@
     const xg = e.target.closest("#ex-go");
     if (xg) return doExchange(xg.dataset.exfrom, xg.dataset.exto);
     if (e.target.closest("#buy-line")) return buyLine();
+    const nx = e.target.closest("[data-newsx]");
+    if (nx) return closeNews(Number(nx.dataset.newsx));
+    if (e.target.closest("#ann-send")) return sendAnnouncement();
+    const ah = e.target.closest("[data-annhide]");
+    if (ah) return api(`/admin/announcements/${ah.dataset.annhide}/hide`, { method: "POST" }).then((d) => { renderAnnouncements(d); sync(); }).catch((er) => toast(er.message, true));
     const ts = e.target.closest("[data-slot]");
     if (ts) return openSlot(Number(ts.dataset.slot));
     const tp = e.target.closest("[data-tplace]");
@@ -1517,7 +1580,7 @@
   $("#admin-q").addEventListener("input", (e) => { clearTimeout(adminTimer); adminTimer = setTimeout(() => loadPlayers(e.target.value), 300); });
 
   function renderAll() {
-    renderProfile(); renderMilestones(); renderTanks(); tickCurrencies(); renderPassBadge();
+    renderProfile(); renderNews(); renderMilestones(); renderTanks(); tickCurrencies(); renderPassBadge();
     if (!$("#pass").classList.contains("hidden")) renderPass();
     if (!$("#storage").classList.contains("hidden")) renderStorage();
   }

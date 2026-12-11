@@ -727,3 +727,36 @@ def test_wheel_and_tree(db):
         eco.tree_place(db, PID, 0, "cert_pride", T0)                  # не игрушка
     with pytest.raises(eco.EconomyError):
         eco.tree_place(db, PID, 10, "orn_stahim0105", T0)             # нет такого слота
+
+
+def test_announcements(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main, auth, streams, claims, donations, announcements, bot
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    for m in (main, streams, claims, donations, announcements):
+        monkeypatch.setattr(m, "SessionLocal", SL)
+    monkeypatch.setattr(main, "init_db", lambda: Base.metadata.create_all(engine))
+    monkeypatch.setattr(auth, "ADMIN_IDS", {"dev:boss"})
+    boss, h = {"X-Player-Id": "boss"}, {"X-Player-Id": "p1"}
+    with TestClient(main.app) as c:
+        c.get("/api/state", headers=boss)
+        assert c.post("/api/admin/announcements", headers=h, json={"text": "x"}).status_code == 403
+        assert c.post("/api/admin/announcements", headers=boss, json={"text": "Ёлка!", "notify": True}).status_code == 400  # нет бота
+        r = c.post("/api/admin/announcements", headers=boss, json={"text": "🎄 В игре появилась Ялинка!", "notify": False})
+        aid = r.json()["announcements"][0]["id"]
+        news = c.get("/api/state", headers=h).json()["news"]
+        assert news[0]["text"] == "🎄 В игре появилась Ялинка!"
+        c.post(f"/api/admin/announcements/{aid}/hide", headers=boss)
+        assert c.get("/api/state", headers=h).json()["news"] == []
+        # с ботом: создаётся рассылка
+        monkeypatch.setattr(bot, "BOT_TOKEN", "1:x")
+        sent = []
+
+        async def fake_send(bid, ids, text, stream=None):
+            sent.append((bid, ids, text))
+        monkeypatch.setattr(streams, "_send_all", fake_send)
+        r = c.post("/api/admin/announcements", headers=boss, json={"text": "Новый контейнер!", "in_game": False, "notify": True})
+        a = r.json()["announcements"][0]
+        assert a["broadcast"]["status"] == "sending" and a["in_game"] is False
+        assert sent and sent[0][2] == "📢 Новый контейнер!"

@@ -674,3 +674,13 @@ b.pink { color: #ff6fb3; }
 .topbar .cur .val { overflow: visible; text-overflow: clip; letter-spacing: -.01em; }
 .topbar .cur .val.long { font-size: 10.5px; }
 .topbar .cur .name { letter-spacing: 0; font-size: 7px; text-overflow: clip; }
+
+/* ---------- объявления ---------- */
+.news { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 10px 34px 10px 12px; margin-bottom: 10px;
+  background: linear-gradient(180deg, rgba(224,169,58,.28), rgba(14,18,23,.95)); animation: rise .35s ease; }
+.news .ic { font-size: 20px; line-height: 1.2; }
+.news .tx { font-size: 13.5px; line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+.news .tx small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 3px; }
+.news .x { position: absolute; top: 4px; right: 6px; width: 28px; height: 28px; font-size: 18px; color: var(--gold-1); }
+.ann-list .hist { align-items: flex-start; gap: 8px; }
+.ann-list .hist span:first-child { white-space: pre-wrap; word-break: break-word; }

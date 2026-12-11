@@ -24,6 +24,8 @@ from .passes import router as passes_router
 from .shop import router as shop_router
 from . import donations
 from .donations import router as donations_router
+from . import announcements
+from .announcements import router as announcements_router
 from .catalog import CATALOG
 from .db import Balance, Broadcast, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
 
@@ -51,6 +53,7 @@ app.include_router(claims_router)
 app.include_router(passes_router)
 app.include_router(shop_router)
 app.include_router(donations_router)
+app.include_router(announcements_router)
 
 
 @app.exception_handler(eco.EconomyError)
@@ -107,6 +110,7 @@ def build_state(db, player_id: str, now) -> dict:
     return {"server_time": now.isoformat() + "Z", "balances": balances, "passes": passes.pass_status(db, player_id, now),
             "milestones": eco.milestones_status(db, player_id),
             "tree": eco.tree_state(db, player_id),
+            "news": announcements.active_news(db),
             "tanks": tanks, "locked_tanks": locked, "inventory": inventory, "upgrades": upgrades}
 
 

@@ -242,6 +242,18 @@ class TreeSlot(Base):
     item_id: Mapped[str] = mapped_column(String(64))
 
 
+class Announcement(Base):
+    """Объявление от админа: плашка в игре и/или рассылка в бота."""
+    __tablename__ = "announcements"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    text = mapped_column(Text)
+    in_game: Mapped[bool] = mapped_column(Boolean, default=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    broadcast_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _add_missing_columns()

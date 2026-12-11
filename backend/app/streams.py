@@ -96,8 +96,11 @@ class LiveIn(BaseModel):
     notify: bool = True
 
 
-async def _send_all(broadcast_id: int, chat_ids: list[int], text: str, stream: dict) -> None:
-    markup = {"inline_keyboard": [[{"text": "📺 Смотреть стрим", "url": stream["url"]}]]}
+async def _send_all(broadcast_id: int, chat_ids: list[int], text: str, stream: dict | None = None) -> None:
+    """Рассылка в бота (стримы и объявления). Учитывает лимиты Telegram, помечает заблокировавших бота."""
+    markup = {"inline_keyboard": []}
+    if stream:
+        markup["inline_keyboard"].append([{"text": "📺 Смотреть стрим", "url": stream["url"]}])
     if bot.PUBLIC_URL:
         markup["inline_keyboard"].append([{"text": "🎮 Играть", "web_app": {"url": bot.PUBLIC_URL}}])
     sent = failed = 0
@@ -105,8 +108,10 @@ async def _send_all(broadcast_id: int, chat_ids: list[int], text: str, stream: d
         for n, cid in enumerate(chat_ids, 1):
             for _ in range(3):
                 try:
-                    r = await client.post(f"https://api.telegram.org/bot{bot.BOT_TOKEN}/sendMessage",
-                                          json={"chat_id": cid, "text": text, "reply_markup": markup})
+                    payload = {"chat_id": cid, "text": text}
+                    if markup["inline_keyboard"]:
+                        payload["reply_markup"] = markup
+                    r = await client.post(f"https://api.telegram.org/bot{bot.BOT_TOKEN}/sendMessage", json=payload)
                     data = r.json()
                 except Exception:
                     data = {"ok": False}
