@@ -437,24 +437,39 @@
     openUrl(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Залетай в ангар — собирай танки и контейнеры! 🎮")}`);
   }
 
-  // ---------- рейтинг по приглашениям ----------
+  // ---------- рейтинг: рефералы и фанаты ----------
+  let ratingTab = "ref";
   function rrow(r) {
     const medal = { 1: "🥇", 2: "🥈", 3: "🥉" }[r.rank];
+    let val;
+    if (r.amount !== undefined) {
+      const c = catalog.currencies.find((x) => x.id === (topCurrency || "fan"));
+      val = `${fmt(r.amount, 2)} ${icon(c && c.image)}`;
+    } else val = `${r.invited} <small>👥</small>`;
     return `<div class="lrow rrow frame ${r.me ? "me" : ""} ${r.rank <= 3 ? "p" + r.rank : ""}">
       <span class="r ${medal ? "medal" : ""}">${medal || r.rank}</span>
       ${avaImg(r.avatar, "sm")}
-      <span class="n ${r.has_nickname ? "" : "none"}">${esc(r.nickname)}${r.me ? " · вы" : ""}<small>ур. ${r.level}</small></span>
-      <span class="a">${r.invited} <small>👥</small></span>
+      <span class="n ${r.has_nickname ? "" : "none"}">${esc(r.nickname)}${r.me ? " · вы" : ""}<small>ур. ${r.level || 0}</small></span>
+      <span class="a">${val}</span>
     </div>`;
   }
-  async function openRating() {
+  async function openRating(tab) {
+    if (tab) ratingTab = tab;
+    document.querySelectorAll("[data-rtab]").forEach((b) => b.classList.toggle("on", b.dataset.rtab === ratingTab));
     $("#rating").classList.remove("hidden");
     $("#rating-list").innerHTML = `<div class="empty-msg">Загрузка…</div>`;
+    $("#rating-me").classList.add("hidden");
+    $("#rating-sub").textContent = "";
+    const want = ratingTab;
     try {
-      const d = await api("/rating");
-      $("#rating-sub").textContent = `По количеству приглашённых друзей · игроков: ${d.total}`;
+      const d = want === "ref" ? await api("/rating") : await api("/leaderboard");
+      if (want !== ratingTab) return;   // пока грузилось, переключили вкладку
+      if (want === "fan") topCurrency = d.currency;
+      $("#rating-sub").textContent = want === "ref"
+        ? `По количеству приглашённых друзей · игроков: ${d.total}`
+        : `По количеству монет ${curName(d.currency)} · игроков: ${d.total}`;
       $("#rating-list").innerHTML = d.top.length ? d.top.map(rrow).join("")
-        : `<div class="empty-msg">Пока никто никого не пригласил.<br>Твоя ссылка — в личном кабинете!</div>`;
+        : `<div class="empty-msg">${want === "ref" ? "Пока никто никого не пригласил.<br>Твоя ссылка — в личном кабинете!" : "Пока пусто"}</div>`;
       const inTop = d.top.some((r) => r.me);
       $("#rating-me").classList.toggle("hidden", !d.me || inTop);
       if (d.me && !inTop) $("#rating-me").innerHTML = rrow(d.me);
@@ -1689,21 +1704,21 @@
   $("#sheet-backdrop").addEventListener("click", closeSheet);
   $("#btn-storage").addEventListener("click", () => { renderStorage(); $("#storage").classList.remove("hidden"); });
   $("#btn-nick").addEventListener("click", openProfile);
-  $("#btn-rating").addEventListener("click", openRating);
+  $("#btn-rating").addEventListener("click", () => openRating());
+  document.querySelectorAll("[data-rtab]").forEach((b) => b.addEventListener("click", () => openRating(b.dataset.rtab)));
   $("#profile-body").addEventListener("click", (e) => {
     const cp = e.target.closest("[data-copy]");
     if (cp) return copyText(cp.dataset.copy);
     if (e.target.closest("#pf-ava")) return openAvatars();
     if (e.target.closest("#pf-nick")) return openNick(false);
     if (e.target.closest("#pf-share")) return shareRef();
-    if (e.target.closest("#pf-rating")) return openRating();
+    if (e.target.closest("#pf-rating")) return openRating("ref");
   });
   $("#ava-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-ava]"); if (b && !b.disabled) pickAvatar(b.dataset.ava); });
   $("#nick-save").addEventListener("click", saveNick);
   $("#nick-input").addEventListener("keydown", (e) => { if (e.key === "Enter") saveNick(); });
   $("#nick-cancel").addEventListener("click", () => { if (!nickForced) $("#nick-modal").classList.add("hidden"); });
   $("#btn-admin").addEventListener("click", openAdmin);
-  $("#btn-top").addEventListener("click", openTop);
   $("#btn-streams").addEventListener("click", openStreams);
   $("#btn-pass").addEventListener("click", openPass);
   $("#btn-tree").addEventListener("click", openTree);
@@ -1751,7 +1766,7 @@
     // переход из кнопок бота: ?screen=profile / ?screen=rating
     const scr = new URLSearchParams(location.search).get("screen") || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param);
     if (scr === "profile" && state && !state.profile.needs_nickname) openProfile();
-    if (scr === "rating") openRating();
+    if (scr === "rating") openRating("ref");
   }
   boot();
 })();

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from .catalog import CATALOG
 from .db import Balance, Player, PlayerTank
+from .progression import avatar_of
 
 _cache: dict[str, tuple[float, list[dict]]] = {}
 CACHE_SECONDS = 20
@@ -35,7 +36,8 @@ def _compute(db: Session, currency: str, now: datetime) -> list[dict]:
         if p is None:
             continue
         rows.append({"id": pid, "nickname": p.nickname or p.first_name or "Без ника",
-                     "has_nickname": bool(p.nickname), "amount": amt})
+                     "has_nickname": bool(p.nickname), "amount": amt,
+                     "avatar": avatar_of(p), "level": p.level or 0})
     rows.sort(key=lambda r: (-r["amount"], r["id"]))
     for i, r in enumerate(rows, 1):
         r["rank"] = i
@@ -50,7 +52,7 @@ def leaderboard(db: Session, currency: str, me: str, now: datetime, limit: int =
     else:
         rows = _compute(db, currency, now)
         _cache[currency] = (time.monotonic(), rows)
-    public = lambda r: {k: r[k] for k in ("rank", "nickname", "has_nickname", "amount")} | {"me": r["id"] == me}
+    public = lambda r: {k: r[k] for k in ("rank", "nickname", "has_nickname", "amount", "avatar", "level")} | {"me": r["id"] == me}
     mine = next((r for r in rows if r["id"] == me), None)
     return {"currency": currency, "total": len(rows), "top": [public(r) for r in rows[:limit]],
             "me": public(mine) if mine else None, "updated_at": now.isoformat() + "Z"}

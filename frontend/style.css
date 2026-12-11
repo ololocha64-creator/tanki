@@ -387,9 +387,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 /* ---------- меню ---------- */
 .profile-row #btn-admin { margin-left: auto; }
-.menu-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; padding: 8px 12px 0; }
+.menu-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 12px 0; }
 .menu-row .icon-btn { min-width: 0; padding: 7px 4px; }
-.menu-row .icon-btn span { font-size: 8.5px; letter-spacing: .02em; }
+.menu-row .icon-btn span { font-size: 9.5px; }
 .ex-box { display: grid; gap: 10px; }
 .ex-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 10px; background: #121820; }
 .ex-row .cur-l { display: flex; align-items: center; gap: 8px; font-weight: 800; }
@@ -753,3 +753,9 @@ b.pink { color: #ff6fb3; }
 .rrow .n { display: flex; flex-direction: column; }
 .rrow .n small { font-size: 10px; color: var(--muted); font-weight: 700; }
 .rrow .a small { font-size: 14px; }
+
+.rt-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px 0; }
+.rt-tab { padding: 10px 6px; border-radius: 10px; font-weight: 900; font-size: 13px; letter-spacing: .08em; color: var(--muted);
+  background: rgba(10,14,19,.85); box-shadow: inset 0 0 0 1px #2e3743; }
+.rt-tab.on { color: #2a1700; background: linear-gradient(180deg, #ffd76a, #c27a10); box-shadow: 0 0 14px rgba(224,169,58,.4); }
+.rrow .a .icon { width: 22px; height: 22px; }
