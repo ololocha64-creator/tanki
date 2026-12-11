@@ -376,7 +376,7 @@ def purchase_stats(db: Session, since: datetime | None, cat: Catalog = CATALOG) 
             row = items.setdefault(t.asset, {"item_id": t.asset, "name": cat.items[t.asset]["name"],
                                              "category": cat.items[t.asset]["category"], "image": cat.items[t.asset].get("image"),
                                              "qty": 0, "purchases": 0, "buyers": set(), "spent": Decimal(0),
-                                             "currency": (cat.items[t.asset].get("price") or {}).get("currency")})
+                                             "currency": (cat.items[t.asset].get("price") or {}).get("currency", "line")})  # снятые с продажи — продавались за Лайны
             row["qty"] += int(t.delta); row["purchases"] += 1; row["buyers"].add(t.player_id)
         else:
             key = (t.player_id, t.ref, t.created_at)

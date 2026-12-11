@@ -268,6 +268,33 @@ class Referral(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class BonusCode(Base):
+    """Бонус-код от админа. used увеличивается атомарно (UPDATE ... WHERE used < max_activations)."""
+    __tablename__ = "bonus_codes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(32))
+    code_key: Mapped[str] = mapped_column(String(32), unique=True)   # в верхнем регистре — без учёта регистра
+    rewards = mapped_column(Text)                                    # JSON-список наград
+    max_activations: Mapped[int] = mapped_column(Integer)
+    used: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class BonusActivation(Base):
+    """Активация кода игроком: один игрок — один раз на код (unique code_id + player_id)."""
+    __tablename__ = "bonus_activations"
+    __table_args__ = (UniqueConstraint("code_id", "player_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code_id: Mapped[int] = mapped_column(Integer, index=True)
+    code: Mapped[str] = mapped_column(String(32))        # текст кода на момент активации (история сохраняется после удаления)
+    player_id: Mapped[str] = mapped_column(String(64), index=True)
+    rewards = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
     _add_missing_columns()

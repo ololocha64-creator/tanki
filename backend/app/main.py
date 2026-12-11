@@ -27,6 +27,7 @@ from .donations import router as donations_router
 from . import announcements
 from .announcements import router as announcements_router
 from . import progression
+from . import bonus
 from .catalog import CATALOG
 from .db import Balance, Broadcast, InventoryItem, Player, PlayerTank, SessionLocal, UpgradeLog, init_db
 
@@ -56,6 +57,7 @@ app.include_router(shop_router)
 app.include_router(donations_router)
 app.include_router(announcements_router)
 app.include_router(progression.router)
+app.include_router(bonus.router)
 
 
 @app.exception_handler(eco.EconomyError)

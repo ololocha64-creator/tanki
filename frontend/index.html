@@ -97,6 +97,7 @@
     <button id="admin-me" class="btn">Я</button>
   </div>
   <div id="admin-announce" class="admin-streams"></div>
+  <div id="admin-bonus" class="admin-streams"></div>
   <div style="padding:0 10px 8px"><button class="btn block" id="admin-purch">📊 ПОКУПКИ ЗА ЛАЙНЫ</button></div>
   <div id="admin-donations" class="admin-streams"></div>
   <div id="admin-orders" class="admin-streams"></div>
@@ -150,6 +151,17 @@
     <p class="muted">Выберите, как вас будут видеть другие игроки</p>
     <div id="ava-grid" class="ava-grid"></div>
     <button class="link-btn" data-close="ava-modal">Закрыть</button>
+  </div>
+</div>
+
+<!-- Результат бонус-кода -->
+<div id="bonus-modal" class="modal hidden">
+  <div class="modal-box frame bonus-box">
+    <div class="bonus-gift">🎁</div>
+    <h3>БОНУС-КОД</h3>
+    <p id="bonus-msg"></p>
+    <div id="bonus-rewards" class="bonus-rewards"></div>
+    <button class="btn block" data-close="bonus-modal">ЗАБРАТЬ</button>
   </div>
 </div>
 

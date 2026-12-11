@@ -149,18 +149,15 @@
       "category": "certificates",
       "name": "Сертификат «Прайд»",
       "image": "assets/cert_pride.webp",
-      "description": "Соберите 5 сертификатов, чтобы получить контейнер «Прайд».",
-      "price": {
-        "currency": "line",
-        "amount": "8"
-      },
+      "description": "Соберите 5 сертификатов, чтобы получить контейнер «Прайд». В продаже больше нет — контейнер покупается сразу.",
       "use": {
         "type": "craft",
         "cost": 5,
         "result": "container_pride",
         "result_qty": 1,
         "label": "СОБРАТЬ"
-      }
+      },
+      "hide_if_none": true
     },
     {
       "id": "cert_hawk",
@@ -376,7 +373,7 @@
       "category": "containers",
       "name": "Контейнер «Прайд»",
       "image": "assets/container_pride.webp",
-      "description": "Собирается из 5 сертификатов «Прайд».",
+      "description": "Покупается за 40 Лайн или собирается из 5 сертификатов «Прайд».",
       "use": {
         "type": "open",
         "drops": [
@@ -402,6 +399,10 @@
             "chance": 20
           }
         ]
+      },
+      "price": {
+        "currency": "line",
+        "amount": "40"
       }
     },
     {

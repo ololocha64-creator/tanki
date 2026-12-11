@@ -195,21 +195,25 @@ def test_open_container(db):
 
 
 def test_buy_pride_certificates_and_craft_container(db):
-    assert CATALOG.items["cert_pride"]["price"]["amount"] == "8"
+    assert "price" not in CATALOG.items["cert_pride"]               # сертификат снят с продажи
+    assert CATALOG.items["container_pride"]["price"] == {"currency": "line", "amount": "40"}
     eco.change_balance(db, PID, "line", Decimal(45), "grant", "test", T0)
-    eco.buy_item(db, PID, "cert_pride", 4, T0)                 # 4 × 8 = 32
-    assert bal(db) == Decimal(13)
+    with pytest.raises(eco.EconomyError) as e:
+        eco.buy_item(db, PID, "cert_pride", 1, T0)
+    assert e.value.code == "not_for_sale"
+    eco.buy_item(db, PID, "container_pride", 1, T0)
+    assert bal(db) == Decimal(5) and eco._item_qty(db, PID, "container_pride") == 1
+    with pytest.raises(eco.EconomyError) as e:
+        eco.buy_item(db, PID, "container_pride", 1, T0)            # 40 > 5
+    assert e.value.code == "insufficient_funds"
+    eco.change_item(db, PID, "cert_pride", 4, "grant", "test", T0)  # старые сертификаты по-прежнему собираются
     with pytest.raises(eco.EconomyError) as e:
         eco.use_item(db, PID, "cert_pride", T0)                # нужно 5, есть 4
     assert e.value.code == "not_enough_items"
-    with pytest.raises(eco.EconomyError) as e:
-        eco.buy_item(db, PID, "cert_pride", 2, T0)             # 16 > 13
-    assert e.value.code == "insufficient_funds"
-    eco.buy_item(db, PID, "cert_pride", 1, T0)
-    assert bal(db) == Decimal(5)
+    eco.change_item(db, PID, "cert_pride", 1, "grant", "test", T0)
     r = eco.use_item(db, PID, "cert_pride", T0)
     assert r["crafted"] == "container_pride"
-    assert eco._item_qty(db, PID, "cert_pride") == 0 and eco._item_qty(db, PID, "container_pride") == 1
+    assert eco._item_qty(db, PID, "cert_pride") == 0 and eco._item_qty(db, PID, "container_pride") == 2
     with pytest.raises(eco.EconomyError) as e:
         eco.buy_item(db, PID, "cert_hawk", 1, T0)               # не продаётся
     assert e.value.code == "not_for_sale"
@@ -691,12 +695,12 @@ def test_purchase_stats(db):
     eco.change_balance(db, PID, "line", Decimal(100), "grant", "test", T0)
     eco.buy_item(db, PID, "container_kroha", 3, T0)
     eco.buy_item(db, PID, "container_kroha", 2, T0)
-    eco.buy_item(db, PID, "cert_pride", 1, T0)
+    eco.buy_item(db, PID, "container_pride", 1, T0)
     st = eco.purchase_stats(db, None)["items"]
     k = next(r for r in st if r["item_id"] == "container_kroha")
     assert (k["qty"], k["purchases"], k["buyers"], k["spent"], k["currency"]) == (5, 2, 1, "15", "line")
     assert st[0]["category"] == "containers"
-    assert next(r for r in st if r["item_id"] == "cert_pride")["spent"] == "8"
+    assert next(r for r in st if r["item_id"] == "container_pride")["spent"] == "40"
 
 
 def test_wheel_and_tree(db):
@@ -842,3 +846,77 @@ def test_profile_avatar_referrals_rating(monkeypatch):
             assert db.get(Player, "tg:301").referred_by == "tg:100"
         txt = progression.rating_text(10)
         assert "🥇 1." in txt and "2 приглашённых" in txt
+
+
+def test_bonus_codes(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main, auth, streams, claims, donations, announcements, progression, bonus
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SL = sessionmaker(bind=engine, expire_on_commit=False)
+    for m in (main, streams, claims, donations, announcements, progression, bonus):
+        monkeypatch.setattr(m, "SessionLocal", SL)
+    monkeypatch.setattr(main, "init_db", lambda: Base.metadata.create_all(engine))
+    monkeypatch.setattr(auth, "ADMIN_IDS", {"dev:boss"})
+    bonus._fails.clear()
+    boss = {"X-Player-Id": "boss"}
+    P = lambda u: {"X-Player-Id": u}
+    with TestClient(main.app) as c:
+        for u in ("p1", "p2", "p3"):
+            c.get("/api/state", headers=P(u))
+        assert c.post("/api/admin/bonus", headers=P("p1"), json={"code": "X1X", "max_activations": 1, "rewards": [{"xp": 5}]}).status_code == 403
+        rw = [{"currency": "gold", "amount": "100"}, {"item": "container_pride", "qty": 2}, {"xp": 250}]
+        r = c.post("/api/admin/bonus", headers=boss, json={"code": "PRYDE2026", "max_activations": 2, "rewards": rw})
+        code = r.json()["codes"][0]
+        assert (code["max"], code["used"], code["left"], code["status"]) == (2, 0, 2, "active")
+        assert c.post("/api/admin/bonus", headers=boss, json={"code": "pryde2026", "max_activations": 1, "rewards": rw}).status_code == 409
+        assert c.post("/api/admin/bonus", headers=boss, json={"code": "EMPTY", "max_activations": 1, "rewards": []}).status_code == 400
+        # игрок: регистр не важен
+        st = c.post("/api/bonus/activate", headers=P("p1"), json={"code": " pryde2026 "}).json()
+        assert st["result"]["bonus"]["message"].startswith("Поздравляем!")
+        assert st["balances"]["gold"] == "100" and st["inventory"]["container_pride"] == 2 and st["profile"]["xp"].startswith("250")   # + копейки от дохода танков
+        r = c.post("/api/bonus/activate", headers=P("p1"), json={"code": "PRYDE2026"})
+        assert r.status_code == 409 and r.json()["message"] == "Вы уже активировали этот бонус-код"
+        assert c.get("/api/state", headers=P("p1")).json()["balances"]["gold"] == "100"   # повторно не начислено
+        assert c.post("/api/bonus/activate", headers=P("p2"), json={"code": "PRYDE2026"}).status_code == 200
+        r = c.post("/api/bonus/activate", headers=P("p3"), json={"code": "PRYDE2026"})
+        assert r.json()["message"] == "Срок действия бонус-кода истёк или все активации использованы"
+        r = c.post("/api/bonus/activate", headers=P("p3"), json={"code": "NOPE"})
+        assert r.status_code == 404 and r.json()["message"] == "Такого бонус-кода не существует"
+        # админ: отключить, добавить активаций, изменить награду
+        cid = code["id"]
+        c.put(f"/api/admin/bonus/{cid}", headers=boss, json={"active": False, "remaining": 5})
+        r = c.post("/api/bonus/activate", headers=P("p3"), json={"code": "PRYDE2026"})
+        assert r.json()["message"] == "Данный бонус-код временно отключён"
+        d = c.put(f"/api/admin/bonus/{cid}", headers=boss, json={"active": True, "rewards": [{"currency": "line", "amount": "1"}]}).json()
+        assert (d["codes"][0]["max"], d["codes"][0]["left"], d["codes"][0]["status"]) == (7, 5, "active")
+        st = c.post("/api/bonus/activate", headers=P("p3"), json={"code": "PRYDE2026"}).json()
+        assert st["balances"]["line"].startswith("1") and st["profile"]["xp"].startswith("10")   # 1 Лайн = 10 XP
+        h = c.get(f"/api/admin/bonus/history?code_id={cid}", headers=boss).json()
+        assert h["total"] == 3 and h["history"][0]["player_id"] == "dev:p3"
+        c.delete(f"/api/admin/bonus/{cid}", headers=boss)
+        assert c.get("/api/admin/bonus", headers=boss).json()["codes"] == []
+        assert c.get("/api/admin/bonus/history", headers=boss).json()["total"] == 3   # история осталась
+        # подбор кодов ограничен
+        for _ in range(8):
+            c.post("/api/bonus/activate", headers=P("p2"), json={"code": "GUESS"})
+        assert c.post("/api/bonus/activate", headers=P("p2"), json={"code": "GUESS"}).status_code == 429
+
+
+def test_bonus_last_activation_race():
+    """Две одновременные активации последнего кода в PostgreSQL проверяются отдельно; здесь —
+    что атомарный UPDATE не даёт превысить лимит даже если проверки уже пройдены."""
+    from app import bonus
+    from app.db import BonusCode
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    s = sessionmaker(bind=engine)()
+    for pid in ("dev:a", "dev:b"):
+        eco.get_or_create_player(s, pid, T0)
+    s.add(BonusCode(code="ONE", code_key="ONE", rewards='[{"xp": "1"}]', max_activations=1, used=0,
+                    active=True, created_by="t", created_at=T0))
+    s.commit()
+    bonus.activate(s, "dev:a", "one", T0)
+    s.execute(__import__("sqlalchemy").text("UPDATE bonus_codes SET used = 1"))
+    with pytest.raises(eco.EconomyError) as e:
+        bonus.activate(s, "dev:b", "ONE", T0)
+    assert e.value.message == bonus.MSG["exhausted"]

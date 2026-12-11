@@ -194,7 +194,8 @@
       return `<button class="tab ${c.id === storageTab ? "on" : ""}" data-tab="${c.id}">${esc(c.name)}<span class="cnt">${n}</span></button>`;
     }).join("");
 
-    const items = catalog.items.filter((i) => i.category === storageTab);
+    // hide_if_none: снятый с продажи предмет виден только тем, у кого он есть
+    const items = catalog.items.filter((i) => i.category === storageTab && (!i.hide_if_none || state.inventory[i.id]));
     const shown = items;  // показываем все предметы категории; отсутствующие — приглушённо (×0)
     $("#storage-grid").innerHTML = shown.length ? shown.map((it, k) => {
       const q = state.inventory[it.id] || 0;
@@ -344,7 +345,8 @@
     if (shownLevel !== null && (p.level || 0) > shownLevel) toast(`🎉 Новый уровень: ${p.level}!`);
     shownLevel = p.level || 0;
     if (p.needs_nickname && $("#nick-modal").classList.contains("hidden")) openNick(true);
-    if (!$("#profile").classList.contains("hidden")) renderCabinet();
+    // не перерисовывать кабинет, пока игрок вводит код
+    if (!$("#profile").classList.contains("hidden") && document.activeElement !== $("#bonus-input")) renderCabinet();
   }
 
   // ---------- личный кабинет ----------
@@ -395,8 +397,56 @@
         <div class="btn-note">Друг засчитывается один раз — когда впервые запускает бота по вашей ссылке.</div>
       </div>
 
+      <div class="pf-bonus frame">
+        <div class="pf-sec">🎁 АКТИВАЦИЯ БОНУС-КОДА</div>
+        <input id="bonus-input" class="inp bonus-inp" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Введите бонус-код" value="${esc(bonusDraft)}">
+        <button class="btn block" id="bonus-go">АКТИВИРОВАТЬ</button>
+      </div>
+
       <button class="btn block pf-rating" id="pf-rating">🏆 РЕЙТИНГ ИГРОКОВ</button>`;
   }
+  // ---------- бонус-коды ----------
+  let bonusDraft = "";
+  function rewardInfo(r) {
+    if (r.currency) {
+      const c = catalog.currencies.find((x) => x.id === r.currency);
+      return { image: c && c.image, text: `${fmt(r.amount)} ${c ? c.name : r.currency}` };
+    }
+    if (r.item) {
+      const it = catalog.items.find((x) => x.id === r.item);
+      return { image: it && it.image, text: `${it ? it.name : r.item} ×${r.qty}` };
+    }
+    return { image: null, xp: true, text: `${fmt(r.xp)} XP опыта` };
+  }
+  const rewardText = (rs) => (rs || []).map((r) => rewardInfo(r).text).join(", ");
+  async function activateBonus() {
+    const inp = $("#bonus-input"), btn = $("#bonus-go");
+    const code = (inp.value || "").trim();
+    if (!code) return toast("Введите бонус-код", true);
+    if (btn.disabled) return;           // защита от двойного нажатия (сервер тоже не начислит дважды)
+    btn.disabled = true; btn.textContent = "ПРОВЕРЯЕМ…";
+    try {
+      const prev = state;
+      state = await api("/bonus/activate", { method: "POST", body: JSON.stringify({ code }) });
+      syncedAt = Date.now();
+      bonusDraft = "";
+      const b = state.result.bonus;
+      $("#bonus-msg").textContent = b.message;
+      $("#bonus-rewards").innerHTML = b.rewards.map((r) => {
+        const i = rewardInfo(r);
+        return `<div class="bonus-rw">${i.xp ? `<span class="xp-ic">XP</span>` : icon(i.image)}<span>${esc(i.text)}</span></div>`;
+      }).join("");
+      $("#bonus-modal").classList.remove("hidden");
+      inp.blur();
+      renderAll(); renderCabinet();
+      for (const c of catalog.currencies)
+        if (Number(state.balances[c.id]) > Number(prev.balances[c.id]) + 0.001) bumpCurrency(c.id);
+    } catch (e) {
+      toast(e.message, true);
+      btn.disabled = false; btn.textContent = "АКТИВИРОВАТЬ";
+    }
+  }
+
   function openProfile() {
     if (!state || !state.profile) return;
     renderCabinet();
@@ -517,6 +567,7 @@
   function openAdmin() {
     $("#admin").classList.remove("hidden");
     loadAnnouncements();
+    loadBonus();
     loadAdminDonations();
     loadAdminOrders();
     loadAdminClaims();
@@ -1559,6 +1610,159 @@
 
   // ---------- админ: объявления ----------
   let annPoll = null;
+  // ---------- админ: бонус-коды ----------
+  let bcEdit = null, bcCodes = [], bcHist = null;
+  function bcOptions(sel) {
+    const o = (v, t) => `<option value="${v}" ${v === sel ? "selected" : ""}>${esc(t)}</option>`;
+    let h = `<optgroup label="Валюты">${catalog.currencies.map((c) => o("c:" + c.id, c.name)).join("")}</optgroup>`;
+    h += `<optgroup label="Опыт">${o("xp", "Опыт (XP)")}</optgroup>`;
+    for (const cat of catalog.item_categories) {
+      const items = catalog.items.filter((i) => i.category === cat.id);
+      if (items.length) h += `<optgroup label="${esc(cat.name)}">${items.map((i) => o("i:" + i.id, i.name)).join("")}</optgroup>`;
+    }
+    return h;
+  }
+  function bcRow(r) {
+    const v = r ? (r.currency ? "c:" + r.currency : r.item ? "i:" + r.item : "xp") : "c:gold";
+    const n = r ? (r.amount || r.qty || r.xp) : "";
+    return `<div class="bc-rw"><select class="inp bc-type">${bcOptions(v)}</select>
+      <input class="inp bc-amt" inputmode="decimal" placeholder="Кол-во" value="${esc(n)}">
+      <button class="chip danger" data-bcdel>✖</button></div>`;
+  }
+  function renderBonusForm() {
+    const e = bcEdit && bcCodes.find((c) => c.id === bcEdit);
+    const loc = (iso) => { if (!iso) return ""; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+    $("#bc-form").innerHTML = `
+      <div class="bc-lbl">${e ? `Редактирование кода <b>${esc(e.code)}</b>` : "Новый бонус-код"}</div>
+      <input id="bc-code" class="inp" maxlength="32" autocapitalize="characters" spellcheck="false" placeholder="Код, например PRYDE2026" value="${esc(e ? e.code : "")}">
+      <div class="two">
+        <label class="bc-f"><span>${e ? "Осталось активаций" : "Количество активаций"}</span>
+          <input id="bc-max" class="inp" type="number" min="${e ? 0 : 1}" inputmode="numeric" placeholder="50" value="${e ? e.left : ""}"></label>
+        <label class="bc-f"><span>Действует до (необяз.)</span>
+          <input id="bc-exp" class="inp" type="datetime-local" value="${e ? loc(e.expires_at) : ""}"></label>
+      </div>
+      <div class="bc-lbl">Награда</div>
+      <div id="bc-rewards">${(e ? e.rewards : [null]).map(bcRow).join("")}</div>
+      <button class="link-btn bc-add" id="bc-add">+ добавить награду</button>
+      <button class="btn block" id="bc-save">${e ? "💾 СОХРАНИТЬ ИЗМЕНЕНИЯ" : "🎁 СОЗДАТЬ БОНУС-КОД"}</button>
+      ${e ? `<button class="link-btn" id="bc-cancel">Отмена</button>` : ""}`;
+  }
+  const BC_ST = { active: ["активен", "ok"], exhausted: ["исчерпан", "off"], disabled: ["отключён", "bad"] };
+  function renderBonusList() {
+    $("#bc-list").innerHTML = bcCodes.length ? bcCodes.map((c) => {
+      const [st, cls] = BC_ST[c.status];
+      return `<div class="bc-card ${bcEdit === c.id ? "editing" : ""}">
+        <div class="bc-top"><b class="bc-code">${esc(c.code)}</b><span class="bc-st ${cls}">${st}</span></div>
+        <div class="bc-rwd">🎁 ${esc(rewardText(c.rewards))}</div>
+        <div class="bc-num"><span>Всего: <b>${c.max}</b></span><span>Использовано: <b>${c.used}</b></span><span>Осталось: <b>${c.left}</b></span></div>
+        ${c.expires_at ? `<div class="btn-note">Действует до ${dt(c.expires_at)}</div>` : ""}
+        <div class="bc-btns">
+          <button class="chip" data-bcedit="${c.id}">✎ изменить</button>
+          <button class="chip" data-bctoggle="${c.id}">${c.active ? "⏸ отключить" : "▶ включить"}</button>
+          <button class="chip" data-bchist="${c.id}">📜 история</button>
+          <button class="chip danger" data-bcrm="${c.id}">🗑</button>
+        </div>
+        ${bcHist && bcHist.id === c.id ? bcHistHtml(bcHist.data) : ""}
+      </div>`;
+    }).join("") : `<div class="empty-msg">Бонус-кодов пока нет</div>`;
+    if (bcHist && bcHist.id === 0) $("#bc-hist-all").innerHTML = bcHistHtml(bcHist.data, true);
+    else $("#bc-hist-all").innerHTML = "";
+  }
+  function bcHistHtml(d, withCode) {
+    if (!d.history.length) return `<div class="bc-hist"><div class="btn-note">Активаций пока нет</div></div>`;
+    return `<div class="bc-hist"><div class="btn-note">Активаций: ${d.total}${d.total > d.history.length ? ` (показаны последние ${d.history.length})` : ""}</div>
+      ${d.history.map((h) => `<div class="hist"><span><b>${esc(h.nickname || "без ника")}</b>${h.tg_username ? ` <span class="btn-note">@${esc(h.tg_username)}</span>` : ""}
+        ${withCode ? ` · <b class="bc-code sm">${esc(h.code)}</b>` : ""}<span class="btn-note">${esc(rewardText(h.rewards))}</span></span>
+        <span class="btn-note">${dt(h.at)}</span></div>`).join("")}</div>`;
+  }
+  async function loadBonus() {
+    try {
+      const d = await api("/admin/bonus");
+      bcCodes = d.codes;
+      if (!$("#bc-form")) {
+        $("#admin-bonus").innerHTML = `<div class="adm-stream frame">
+          <div class="s-name">🎁 БОНУС-КОДЫ</div>
+          <div id="bc-form" class="bc-form"></div>
+          <div class="bc-lbl">Все коды</div>
+          <div id="bc-list" class="bc-list"></div>
+          <button class="btn block ghost" id="bc-allhist">📜 ИСТОРИЯ ВСЕХ АКТИВАЦИЙ</button>
+          <div id="bc-hist-all"></div></div>`;
+        renderBonusForm();
+      }
+      renderBonusList();
+    } catch (_) {}
+  }
+  function bcCollect() {
+    const rewards = [...document.querySelectorAll("#bc-rewards .bc-rw")].map((row) => {
+      const t = row.querySelector(".bc-type").value, n = row.querySelector(".bc-amt").value.trim().replace(",", ".");
+      if (t === "xp") return { xp: n };
+      if (t.startsWith("c:")) return { currency: t.slice(2), amount: n };
+      return { item: t.slice(2), qty: Number(n) };
+    });
+    const exp = $("#bc-exp").value;
+    return { code: $("#bc-code").value.trim(), num: $("#bc-max").value, rewards, expires_at: exp ? new Date(exp).toISOString() : null };
+  }
+  async function bcSave() {
+    const f = bcCollect();
+    if (!f.code) return toast("Впишите код", true);
+    if (f.num === "") return toast(bcEdit ? "Укажите, сколько активаций осталось" : "Укажите количество активаций", true);
+    if (f.rewards.some((r) => !(Number(r.amount || r.qty || r.xp) > 0))) return toast("Укажите количество для каждой награды", true);
+    try {
+      let d;
+      if (bcEdit) {
+        const body = { code: f.code, rewards: f.rewards, remaining: Number(f.num) };
+        if (f.expires_at) body.expires_at = f.expires_at; else body.clear_expires = true;
+        d = await api(`/admin/bonus/${bcEdit}`, { method: "PUT", body: JSON.stringify(body) });
+        toast("Бонус-код сохранён");
+      } else {
+        d = await api("/admin/bonus", { method: "POST", body: JSON.stringify({ code: f.code, max_activations: Number(f.num), rewards: f.rewards, expires_at: f.expires_at }) });
+        toast(`Бонус-код ${f.code} создан`);
+      }
+      bcEdit = null; bcCodes = d.codes; renderBonusForm(); renderBonusList();
+    } catch (e) { toast(e.message, true); }
+  }
+  async function bcAction(e) {
+    const t = (sel) => e.target.closest(sel);
+    if (t("#bc-add")) {
+      if (document.querySelectorAll("#bc-rewards .bc-rw").length >= 10) return toast("Не больше 10 наград", true);
+      return $("#bc-rewards").insertAdjacentHTML("beforeend", bcRow(null));
+    }
+    if (t("[data-bcdel]")) {
+      if (document.querySelectorAll("#bc-rewards .bc-rw").length <= 1) return toast("Нужна хотя бы одна награда", true);
+      return t("[data-bcdel]").closest(".bc-rw").remove();
+    }
+    if (t("#bc-save")) return bcSave();
+    if (t("#bc-cancel")) { bcEdit = null; renderBonusForm(); return renderBonusList(); }
+    const ed = t("[data-bcedit]");
+    if (ed) { bcEdit = Number(ed.dataset.bcedit); renderBonusForm(); renderBonusList(); return $("#bc-form").scrollIntoView({ behavior: "smooth", block: "center" }); }
+    const tg_ = t("[data-bctoggle]");
+    if (tg_) {
+      const c = bcCodes.find((x) => x.id === Number(tg_.dataset.bctoggle));
+      if (c.active && !(await ask(`Временно отключить код ${c.code}?`))) return;
+      try { bcCodes = (await api(`/admin/bonus/${c.id}`, { method: "PUT", body: JSON.stringify({ active: !c.active }) })).codes; renderBonusList(); toast(c.active ? "Код отключён" : "Код снова активен"); }
+      catch (err) { toast(err.message, true); }
+      return;
+    }
+    const rm = t("[data-bcrm]");
+    if (rm) {
+      const c = bcCodes.find((x) => x.id === Number(rm.dataset.bcrm));
+      if (!(await ask(`Удалить бонус-код ${c.code} полностью? История активаций сохранится.`))) return;
+      try {
+        bcCodes = (await api(`/admin/bonus/${c.id}`, { method: "DELETE" })).codes;
+        if (bcEdit === c.id) { bcEdit = null; renderBonusForm(); }
+        renderBonusList(); toast("Бонус-код удалён");
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const hi = t("[data-bchist]") || t("#bc-allhist");
+    if (hi) {
+      const id = hi.dataset.bchist ? Number(hi.dataset.bchist) : 0;
+      if (bcHist && bcHist.id === id) { bcHist = null; return renderBonusList(); }
+      try { bcHist = { id, data: await api(`/admin/bonus/history${id ? `?code_id=${id}` : ""}`) }; renderBonusList(); }
+      catch (err) { toast(err.message, true); }
+    }
+  }
+
   async function loadAnnouncements() {
     try { renderAnnouncements(await api("/admin/announcements")); } catch (_) {}
   }
@@ -1705,6 +1909,7 @@
   $("#btn-storage").addEventListener("click", () => { renderStorage(); $("#storage").classList.remove("hidden"); });
   $("#btn-nick").addEventListener("click", openProfile);
   $("#btn-rating").addEventListener("click", () => openRating());
+  $("#admin-bonus").addEventListener("click", bcAction);
   document.querySelectorAll("[data-rtab]").forEach((b) => b.addEventListener("click", () => openRating(b.dataset.rtab)));
   $("#profile-body").addEventListener("click", (e) => {
     const cp = e.target.closest("[data-copy]");
@@ -1713,7 +1918,10 @@
     if (e.target.closest("#pf-nick")) return openNick(false);
     if (e.target.closest("#pf-share")) return shareRef();
     if (e.target.closest("#pf-rating")) return openRating("ref");
+    if (e.target.closest("#bonus-go")) return activateBonus();
   });
+  $("#profile-body").addEventListener("input", (e) => { if (e.target.id === "bonus-input") bonusDraft = e.target.value; });
+  $("#profile-body").addEventListener("keydown", (e) => { if (e.target.id === "bonus-input" && e.key === "Enter") activateBonus(); });
   $("#ava-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-ava]"); if (b && !b.disabled) pickAvatar(b.dataset.ava); });
   $("#nick-save").addEventListener("click", saveNick);
   $("#nick-input").addEventListener("keydown", (e) => { if (e.key === "Enter") saveNick(); });
